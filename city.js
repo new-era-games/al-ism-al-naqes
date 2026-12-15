@@ -1,4 +1,16 @@
-import * as THREE from 'three';
+/* three.js ships with the game, split into three text parts so it can live in the repo */
+let THREE;
+try {
+  const parts = await Promise.all(['./lib1.js', './lib2.js', './lib3.js'].map(f => fetch(f).then(r => {
+    if (!r.ok) throw new Error('lib ' + r.status);
+    return r.text();
+  })));
+  const blobUrl = URL.createObjectURL(new Blob([parts.join('')], { type: 'text/javascript' }));
+  THREE = await import(blobUrl);
+} catch (e) {
+  if (window.__bootFail) window.__bootFail('lib');
+  throw e;
+}
 
 /* ============================================================
    الشارع — haunted city block
@@ -6,9 +18,9 @@ import * as THREE from 'three';
 
 const host = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.4));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !/Android/i.test(navigator.userAgent);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -1439,7 +1451,7 @@ function fitCamera() {
   camera.fov = Math.max(42, Math.min(84, vFov));
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.4));
   document.body.classList.toggle('portrait', h > w * 1.02);
 }
 window.addEventListener('resize', fitCamera);
@@ -1460,6 +1472,14 @@ el.mute.addEventListener('click', () => {
 });
 
 fitCamera();
+try {
+  renderer.render(scene, camera);
+} catch (e) {
+  if (window.__bootFail) window.__bootFail('webgl');
+}
+window.__booted = true;
+var bootEl = document.getElementById('boot');
+if (bootEl) bootEl.classList.add('hide');
 frame();
 
 /* ---------------- debug hooks (for visual checks) ---------------- */
