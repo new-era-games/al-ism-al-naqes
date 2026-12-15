@@ -101,14 +101,18 @@ function dampWall(seed) {
       dg.addColorStop(0, 'rgba(26,20,12,.30)'); dg.addColorStop(1, 'rgba(26,20,12,0)');
       g.fillStyle = dg; g.fillRect(x, 0, w, h);
     }
-    // cracks
-    g.strokeStyle = 'rgba(12,10,8,.55)';
-    for (let i = 0; i < 12; i++) {
-      let x = Math.random() * s, y = Math.random() * s;
-      g.lineWidth = 0.6 + Math.random() * 1.2;
+    // cracks: hairline thin, and they run downward from where the plaster let go
+    for (let i = 0; i < 10; i++) {
+      let x = Math.random() * s, y = Math.random() * s * 0.65;
+      g.strokeStyle = 'rgba(12,10,8,' + (0.22 + Math.random() * 0.2).toFixed(2) + ')';
+      g.lineWidth = 0.3 + Math.random() * 0.45;
       g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 7; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.3) * 40; g.lineTo(x, y); }
+      for (let k = 0; k < 10; k++) { x += (Math.random() - 0.5) * 7; y += 7 + Math.random() * 16; g.lineTo(x, y); }
       g.stroke();
+      if (Math.random() < 0.55) {
+        g.lineWidth = 0.28;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 18, y + 12 + Math.random() * 18); g.stroke();
+      }
     }
     grain(g, s, 9000, 0.06);
   }, 1.6, 1.1);
@@ -458,8 +462,10 @@ function propChair(g, x, z, rotY = 0, scale = 1) {
   c.rotation.y = rotY;
   c.scale.setScalar(scale);
   c.add(box(0.44, 0.05, 0.44, M.wood, 0, 0.44, 0));
-  c.add(box(0.44, 0.5, 0.05, M.wood, 0, 0.7, -0.2));
-  [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]].forEach(([a, b]) => c.add(box(0.04, 0.44, 0.04, M.wood, a, 0.22, b)));
+  // two uprights and slats, so the back is not a solid board
+  for (const ox of [-0.19, 0.19]) c.add(box(0.04, 0.52, 0.04, M.wood, ox, 0.7, -0.2));
+  for (const oy of [0.6, 0.78, 0.94]) c.add(box(0.4, 0.045, 0.035, M.woodOld, 0, oy, -0.2, false));
+  [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]].forEach(([a, b]) => c.add(box(0.035, 0.44, 0.035, M.wood, a, 0.22, b)));
   g.add(c);
   collider(x - 0.3, x + 0.3, z - 0.3, z + 0.3);
   return c;
@@ -468,9 +474,20 @@ function propBed(g, x, z, rotY = 0, w = 1.2, l = 2.0) {
   const b = new THREE.Group();
   b.position.set(x, 0, z);
   b.rotation.y = rotY;
-  b.add(box(w, 0.28, l, M.wood, 0, 0.14, 0));
-  b.add(box(w - 0.08, 0.16, l - 0.1, M.cloth, 0, 0.36, 0));
-  b.add(box(w - 0.16, 0.1, 0.32, new THREE.MeshStandardMaterial({ color: 0x5a5348, roughness: 1 }), 0, 0.46, -l / 2 + 0.28));
+  const sheetMat = new THREE.MeshStandardMaterial({ color: 0x4a4740, roughness: 1 });
+  const duvetMat = new THREE.MeshStandardMaterial({ color: 0x2e3238, roughness: 1 });
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0x6a6154, roughness: 1 });
+  // frame, legs and a headboard you can see behind
+  b.add(box(w, 0.18, l, M.wood, 0, 0.2, 0));
+  for (const [lx, lz] of [[-w / 2 + 0.07, -l / 2 + 0.07], [w / 2 - 0.07, -l / 2 + 0.07], [-w / 2 + 0.07, l / 2 - 0.07], [w / 2 - 0.07, l / 2 - 0.07]])
+    b.add(box(0.07, 0.12, 0.07, M.wood, lx, 0.06, lz));
+  b.add(box(w + 0.06, 0.62, 0.06, M.wood, 0, 0.55, -l / 2 - 0.02));
+  b.add(box(w + 0.1, 0.06, 0.09, M.woodOld, 0, 0.88, -l / 2 - 0.02, false));
+  // mattress, then the duvet thrown over the lower half, then two pillows
+  b.add(box(w - 0.06, 0.14, l - 0.06, sheetMat, 0, 0.36, 0));
+  b.add(box(w - 0.02, 0.1, l * 0.58, duvetMat, 0, 0.45, l * 0.17));
+  b.add(box(w - 0.12, 0.06, 0.14, sheetMat, 0, 0.52, l * 0.44, false));
+  for (const ox of [-w * 0.22, w * 0.22]) b.add(box(w * 0.38, 0.11, 0.3, pillowMat, ox, 0.47, -l / 2 + 0.24));
   g.add(b);
   collider(x - w / 2 - 0.05, x + w / 2 + 0.05, z - l / 2 - 0.05, z + l / 2 + 0.05);
   return b;
@@ -985,11 +1002,18 @@ function interiorDetail() {
     g.add(m);
   };
   const wardrobe = (g, x, z, ry, h2) => {
+    const HH = h2 || 1.95;
     const w2 = new THREE.Group(); w2.position.set(x, 0, z); w2.rotation.y = ry || 0;
-    w2.add(box(1.0, h2 || 1.95, 0.55, M.wood, 0, (h2 || 1.95) / 2, 0));
-    w2.add(box(0.47, (h2 || 1.95) - 0.12, 0.03, M.woodOld, -0.25, (h2 || 1.95) / 2, 0.29));
-    const d2 = box(0.47, (h2 || 1.95) - 0.12, 0.03, M.woodOld, 0.26, (h2 || 1.95) / 2, 0.34);
-    d2.rotation.y = 0.5; w2.add(d2);
+    // carcass: back, two sides, a top rail, a plinth, and a gap under the doors
+    w2.add(box(1.0, HH, 0.04, M.wood, 0, HH / 2, -0.26));
+    for (const ox of [-0.48, 0.48]) w2.add(box(0.05, HH, 0.52, M.wood, ox, HH / 2, 0));
+    w2.add(box(1.0, 0.06, 0.52, M.wood, 0, HH - 0.03, 0));
+    w2.add(box(1.0, 0.14, 0.5, M.wood, 0, 0.07, 0));
+    w2.add(box(0.96, 0.05, 0.44, M.woodOld, 0, HH * 0.62, 0, false)); // the shelf inside
+    // two doors, shut, with a dark gap under them and a gap between them
+    for (const ox of [-0.245, 0.245]) w2.add(box(0.46, HH - 0.3, 0.03, M.woodOld, ox, 0.14 + (HH - 0.3) / 2 + 0.02, 0.27));
+    const d2 = box(0.46, HH - 0.3, 0.03, M.woodOld, 0.52, 0.14 + (HH - 0.3) / 2 + 0.02, 0.42);
+    d2.rotation.y = 0.55; w2.add(d2);
     g.add(w2);
     collider(x - 0.55, x + 0.55, z - 0.35, z + 0.35);
   };
@@ -1037,9 +1061,15 @@ function interiorDetail() {
     rug(H.group, ix, iz + 0.4, 2.4, 2.0, 0.1);
     // a sofa against the back wall, sagging in the middle
     const sofa = new THREE.Group(); sofa.position.set(H.xBack + 0.55, 0, iz + 1.4); sofa.rotation.y = Math.PI / 2;
-    sofa.add(box(1.7, 0.34, 0.75, new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 1 }), 0, 0.17, 0));
-    sofa.add(box(1.7, 0.55, 0.16, new THREE.MeshStandardMaterial({ color: 0x332a22, roughness: 1 }), 0, 0.55, -0.3));
-    for (const ox of [-0.45, 0.45]) sofa.add(box(0.5, 0.12, 0.5, new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 }), ox, 0.38, 0.05));
+    const fab = new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 1 });
+    const fab2 = new THREE.MeshStandardMaterial({ color: 0x453728, roughness: 1 });
+    const fab3 = new THREE.MeshStandardMaterial({ color: 0x2f2820, roughness: 1 });
+    // base, seat cushions, back cushions, arms, and legs you can see under it
+    sofa.add(box(1.7, 0.26, 0.78, fab, 0, 0.22, 0));
+    for (const ox of [-0.42, 0.42]) sofa.add(box(0.78, 0.16, 0.66, fab2, ox, 0.42, 0.02));
+    for (const ox of [-0.42, 0.42]) { const bc = box(0.76, 0.44, 0.18, fab3, ox, 0.62, -0.26); bc.rotation.x = -0.12; sofa.add(bc); }
+    for (const ox of [-0.87, 0.87]) sofa.add(box(0.14, 0.5, 0.78, fab, ox, 0.4, 0));
+    for (const [lx, lz] of [[-0.75, -0.3], [0.75, -0.3], [-0.75, 0.3], [0.75, 0.3]]) sofa.add(box(0.06, 0.12, 0.06, M.wood, lx, 0.06, lz));
     H.group.add(sofa);
     collider(H.xBack + 0.2, H.xBack + 0.95, iz + 0.5, iz + 2.3);
     clock(H.group, H.xBack + 0.16, 1.9, iz - 1.6, Math.PI / 2);
@@ -1053,7 +1083,8 @@ function interiorDetail() {
       t.rotation.y = Math.random() * 0.4; H.group.add(t);
     }
     // the photo of a girl nobody will name
-    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.32), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true }));
+    H.group.add(box(0.02, 0.38, 0.32, new THREE.MeshStandardMaterial({ color: 0x6a5a42, roughness: 0.85 }), H.xBack + 0.145, 1.55, iz + 0.2, false));
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.32), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true, color: 0xd8cfbc, emissive: 0x141210, emissiveIntensity: 1 }));
     ph.position.set(H.xBack + 0.17, 1.55, iz + 0.2); ph.rotation.y = Math.PI / 2;
     H.group.add(ph);
     bulbOnWire(H.group, ix - 0.9, iz + 0.9, 0.55, true);
@@ -1065,16 +1096,28 @@ function interiorDetail() {
   {
     const H = h7, ix = (H.xFront + H.xBack) / 2, iz = H.z;
     rug(H.group, ix, iz - 0.6, 2.2, 1.8, 0);
-    // ledgers on the shelf
-    for (let i = 0; i < 9; i++) books(H.group, H.xBack - 0.3, 0.62 + (i % 3) * 0.45, iz - 1.9 + i * 0.06, 5, Math.PI / 2);
+    // ledgers on a shelf, on boards that are actually there
+    for (const sy of [0.5, 0.95, 1.4]) {
+      H.group.add(box(0.3, 0.04, 0.95, M.woodOld, H.xBack - 0.28, sy, iz - 1.55, false));
+      H.group.add(box(0.03, 0.06, 0.95, M.wood, H.xBack - 0.13, sy + 0.05, iz - 1.55, false));
+    }
+    for (const sy of [0.5, 0.95, 1.4]) for (const sx of [-0.3, 0.3]) H.group.add(box(0.05, 0.5, 0.05, M.wood, H.xBack - 0.4, sy + 0.25, iz - 1.55 + sx));
+    for (let i = 0; i < 9; i++) books(H.group, H.xBack - 0.36, 0.54 + Math.floor(i / 3) * 0.45, iz - 1.95 + (i % 3) * 0.28, 4, Math.PI / 2);
     // a filing cabinet, one drawer out
-    const cab = box(0.5, 1.1, 0.7, new THREE.MeshStandardMaterial({ color: 0x2c302c, roughness: 0.7, metalness: 0.3 }), H.xBack - 0.4, 0.55, iz + 1.9);
-    H.group.add(cab);
-    H.group.add(box(0.44, 0.16, 0.5, M.metal, H.xBack - 0.72, 0.86, iz + 1.9, false));
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0x2c302c, roughness: 0.7, metalness: 0.3 });
+    H.group.add(box(0.5, 1.1, 0.7, cabMat, H.xBack - 0.4, 0.55, iz + 1.9));
+    for (let d = 0; d < 3; d++) {
+      H.group.add(box(0.03, 0.28, 0.6, new THREE.MeshStandardMaterial({ color: 0x333833, roughness: 0.6, metalness: 0.4 }), H.xBack - 0.665, 0.24 + d * 0.32, iz + 1.9, false));
+      H.group.add(box(0.02, 0.02, 0.16, M.metal, H.xBack - 0.685, 0.24 + d * 0.32, iz + 1.9, false));
+    }
+    // the drawer that is pulled out, and the papers in it
+    H.group.add(box(0.42, 0.2, 0.46, cabMat, H.xBack - 0.78, 0.86, iz + 1.9, false));
+    H.group.add(box(0.36, 0.05, 0.4, M.paper, H.xBack - 0.78, 0.97, iz + 1.9, false));
     collider(H.xBack - 0.8, H.xBack - 0.1, iz + 1.5, iz + 2.3);
     // the wall of everyone who went before, small and unframed
     for (let i = 0; i < 7; i++) {
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.16), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true }));
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.16), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true, color: 0xd8cfbc, emissive: 0x141210, emissiveIntensity: 1 }));
+      H.group.add(box(0.02, 0.19, 0.16, new THREE.MeshStandardMaterial({ color: 0x6a5a42, roughness: 0.85 }), H.xBack - 0.145, 1.35 + (i % 3) * 0.26, iz - 0.9 + Math.floor(i / 3) * 0.3 + (i % 2) * 0.1, false));
       p.position.set(H.xBack - 0.17, 1.35 + (i % 3) * 0.26, iz - 0.9 + Math.floor(i / 3) * 0.3 + (i % 2) * 0.1);
       p.rotation.y = -Math.PI / 2;
       p.rotation.z = (Math.random() - 0.5) * 0.12;
@@ -1109,6 +1152,69 @@ function interiorDetail() {
   }
 }
 interiorDetail();
+
+/* painted lower band, skirting, cornice, corner stains, door frames — a room, not a box */
+function dressRooms() {
+  const T = 0.28;
+  const bandA = new THREE.MeshStandardMaterial({ color: 0x2f3a33, roughness: 1 });
+  const bandB = new THREE.MeshStandardMaterial({ color: 0x3b332a, roughness: 1 });
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x1b1814, roughness: 0.9 });
+  const cornMat = new THREE.MeshStandardMaterial({ color: 0x232019, roughness: 1 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a2119, roughness: 0.9 });
+  let n = 0;
+  for (const id of Object.keys(houses)) {
+    const H = houses[id];
+    const g = H.group;
+    const sgn = H.sgn;
+    const xa = Math.min(H.xFront, H.xBack) + T / 2, xb = Math.max(H.xFront, H.xBack) - T / 2;
+    const za = H.z0 + T, zb = H.z1 - T;
+    const wZ = zb - za, wX = xb - xa;
+    const cx = (xa + xb) / 2, cz = (za + zb) / 2;
+    const band = (n++ % 2) ? bandA : bandB;
+    const backX = sgn > 0 ? xb - 0.012 : xa + 0.012;
+    const frontX = sgn > 0 ? xa + 0.012 : xb - 0.012;
+    const inX = -sgn;                       // +1 means inward is +x
+    const face = (w, h, mat, x, y, z, ry) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      p.position.set(x, y, z); p.rotation.y = ry; g.add(p);
+    };
+    // back wall
+    face(wZ, 1.15, band, backX, 0.575, cz, inX > 0 ? Math.PI / 2 : -Math.PI / 2);
+    g.add(box(0.035, 0.12, wZ, skirtMat, backX + inX * 0.015, 0.06, cz, false));
+    g.add(box(0.07, 0.07, wZ, cornMat, backX + inX * 0.03, H.h - 0.045, cz, false));
+    // front wall, in two pieces either side of the doorway
+    const dz0 = H.z - 0.625, dz1 = H.z + 0.625;
+    if (dz0 - za > 0.05) {
+      face(dz0 - za, 1.15, band, frontX, 0.475, (za + dz0) / 2, inX > 0 ? -Math.PI / 2 : Math.PI / 2);
+      g.add(box(0.035, 0.12, dz0 - za, skirtMat, frontX - inX * 0.015, 0.06, (za + dz0) / 2, false));
+    }
+    if (zb - dz1 > 0.05) {
+      face(zb - dz1, 1.15, band, frontX, 0.475, (dz1 + zb) / 2, inX > 0 ? -Math.PI / 2 : Math.PI / 2);
+      g.add(box(0.035, 0.12, zb - dz1, skirtMat, frontX - inX * 0.015, 0.06, (dz1 + zb) / 2, false));
+    }
+    g.add(box(0.07, 0.07, wZ, cornMat, frontX - inX * 0.03, H.h - 0.045, cz, false));
+    // side walls
+    face(wX, 1.15, band, cx, 0.575, za + 0.012, 0);
+    g.add(box(wX, 0.12, 0.035, skirtMat, cx, 0.06, za + 0.03, false));
+    g.add(box(wX, 0.07, 0.07, cornMat, cx, H.h - 0.045, za + 0.035, false));
+    face(wX, 1.15, band, cx, 0.575, zb - 0.012, Math.PI);
+    g.add(box(wX, 0.12, 0.035, skirtMat, cx, 0.06, zb - 0.03, false));
+    g.add(box(wX, 0.07, 0.07, cornMat, cx, H.h - 0.045, zb - 0.035, false));
+    // a chair rail where the paint stops
+    g.add(box(0.05, 0.045, wZ, frameMat, backX + inX * 0.025, 1.16, cz, false));
+    g.add(box(wX, 0.045, 0.05, frameMat, cx, 1.16, za + 0.025, false));
+    g.add(box(wX, 0.045, 0.05, frameMat, cx, 1.16, zb - 0.025, false));
+    // stains running down from the corners
+    dripStain(backX + inX * 0.02, 1.9, za + 0.4, 0.5, 2.2, inX > 0 ? Math.PI / 2 : -Math.PI / 2);
+    dripStain(backX + inX * 0.02, 1.9, zb - 0.5, 0.4, 1.9, inX > 0 ? Math.PI / 2 : -Math.PI / 2);
+    dripStain(cx + wX * 0.3, 1.85, za + 0.02, 0.45, 2.0, 0);
+    // a door frame with a lintel, so the doorway is built, not a hole
+    for (const jz of [dz0 - 0.03, dz1 + 0.03])
+      g.add(box(0.09, 2.2, 0.07, frameMat, H.xFront + (sgn > 0 ? -0.02 : 0.02), 1.1, jz));
+    g.add(box(0.09, 0.1, 1.42, frameMat, H.xFront + (sgn > 0 ? -0.02 : 0.02), 2.24, H.z, false));
+  }
+}
+dressRooms();
 
 /* every bare point light gets a fixture, so no light floats in the dark */
 function dressLights() {
