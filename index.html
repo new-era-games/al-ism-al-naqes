@@ -263,8 +263,8 @@
 <body>
 <div id="boot">
   <div class="bootInner">
-    <div id="bootMsg">بيحمل…</div>
-    <button id="bootRetry" type="button" onclick="location.reload()">جرب تاني</button>
+    <div id="bootMsg">جارٍ التحميل…</div>
+    <button id="bootRetry" type="button" onclick="location.reload()">حاول مرة أخرى</button>
   </div>
 </div>
 
@@ -292,8 +292,8 @@
 <div class="screen" id="intro">
   <div class="kicker">لعبة رعب</div>
   <h1>الاسم الناقص</h1>
-  <p class="sub">حارة البئر.<br>كل جيل بيدفع اسم، وكلهم بيسافروا.</p>
-  <p class="hint">اتحرك بالدراع الشمال · بص بالسحب على اليمين · دوس «افتح» عند الأبواب</p>
+  <p class="sub">حارة البئر.<br>كل جيل يدفع اسمًا، وكلهم «يسافرون».</p>
+  <p class="hint">تحرّك بالدراع الأيسر · انظر بالسحب على اليمين · اضغط «افتح» عند الأبواب</p>
   <button id="startBtn" type="button">ابدأ</button>
 </div>
 
@@ -337,11 +337,11 @@
   <div class="notePaper">
     <div class="noteTitle">الإعدادات</div>
     <div class="setRow">
-      <span>سرعة البص</span>
+      <span>سرعة النظر</span>
       <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1">
       <b id="sensVal">1.0×</b>
     </div>
-    <div class="noteBody" style="font-size:13px;color:rgba(232,226,214,.5)">الدراع الشمال للحركة، وأي حتة على اليمين للبص.</div>
+    <div class="noteBody" style="font-size:13px;color:rgba(232,226,214,.5)">الدراع الأيسر للحركة، وأي مكان على اليمين للنظر.</div>
     <button id="setClose" type="button">قفل</button>
   </div>
 </div>
@@ -359,8 +359,8 @@
     if (!b) return;
     b.classList.add('fail');
     document.getElementById('bootMsg').innerHTML =
-      'الصفحة مش قادرة تشتغل على المتصفح ده.<br><span style="font-size:13px;color:rgba(232,226,214,.5)">' +
-      (why === 'webgl' ? 'المتصفح مش بيشغل WebGL.' : why === 'script' ? 'ملف اللعبة مش اتحمّل.' : 'المكتبة مش اتحمّلت.') +
+      'هذا المتصفح لا يستطيع تشغيل اللعبة.<br><span style="font-size:13px;color:rgba(232,226,214,.5)">' +
+      (why === 'webgl' ? 'المتصفح لا يدعم WebGL.' : why === 'script' ? 'تعذّر تحميل ملف اللعبة.' : 'تعذّر تحميل المكتبة.') +
       '</span>';
     document.getElementById('bootRetry').style.display = 'inline-block';
   };
