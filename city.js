@@ -34,7 +34,7 @@ scene.fog = new THREE.FogExp2(0x070a10, 0.032);
 
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.04, 90);
 camera.rotation.order = 'YXZ';
-const player = { pos: new THREE.Vector3(0, 1.62, 27.2), yaw: 0, pitch: 0, bob: 0, speed: 1.9 };
+const player = { pos: new THREE.Vector3(0, 1.62, 27.2), yaw: 0, pitch: 0, bob: 0, speed: 1.9, vel: { x: 0, z: 0 }, camYaw: 0, camPitch: 0 };
 
 /* ---------------- ugly procedural textures ---------------- */
 function makeTex(size, draw, repX = 1, repY = 1, srgb = true) {
@@ -601,8 +601,9 @@ const stainTex = makeTex(64, (g, s) => {
 }, 1, 1, false);
 const stainMat = new THREE.MeshBasicMaterial({ map: stainTex, transparent: true, depthWrite: false });
 
-function dripStain(x, y, z, w, h, ry) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), stainMat);
+const stainMatIn = new THREE.MeshBasicMaterial({ map: stainTex, transparent: true, depthWrite: false, color: 0x2b2620, opacity: 0.9 });
+function dripStain(x, y, z, w, h, ry, mat) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat || stainMat);
   m.position.set(x, y, z); m.rotation.y = ry || 0;
   world.add(m);
 }
@@ -1205,9 +1206,9 @@ function dressRooms() {
     g.add(box(wX, 0.045, 0.05, frameMat, cx, 1.16, za + 0.025, false));
     g.add(box(wX, 0.045, 0.05, frameMat, cx, 1.16, zb - 0.025, false));
     // stains running down from the corners
-    dripStain(backX + inX * 0.02, 1.9, za + 0.4, 0.5, 2.2, inX > 0 ? Math.PI / 2 : -Math.PI / 2);
-    dripStain(backX + inX * 0.02, 1.9, zb - 0.5, 0.4, 1.9, inX > 0 ? Math.PI / 2 : -Math.PI / 2);
-    dripStain(cx + wX * 0.3, 1.85, za + 0.02, 0.45, 2.0, 0);
+    dripStain(backX + inX * 0.02, 1.9, za + 0.4, 0.5, 2.2, inX > 0 ? Math.PI / 2 : -Math.PI / 2, stainMatIn);
+    dripStain(backX + inX * 0.02, 1.9, zb - 0.5, 0.4, 1.9, inX > 0 ? Math.PI / 2 : -Math.PI / 2, stainMatIn);
+    dripStain(cx + wX * 0.3, 1.85, za + 0.02, 0.45, 2.0, 0, stainMatIn);
     // a door frame with a lintel, so the doorway is built, not a hole
     for (const jz of [dz0 - 0.03, dz1 + 0.03])
       g.add(box(0.09, 2.2, 0.07, frameMat, H.xFront + (sgn > 0 ? -0.02 : 0.02), 1.1, jz));
@@ -1636,6 +1637,29 @@ const audio = {
     src.connect(lp); lp.connect(g); g.connect(this.master); src.start();
   },
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  /* water under the ground: it is there before you hear it, and it never stops */
+  water: { node: null, src: null },
+  startWater() {
+    if (!this.ctx || this.water.node) return;
+    const len = Math.floor(this.ctx.sampleRate * 2);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.6;
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 160;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 460; lp.Q.value = 2.2;
+    const g = this.ctx.createGain(); g.gain.value = 0;
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.master);
+    try { src.start(); } catch (e) { return; }
+    this.water.node = g; this.water.src = src; this.water.lp = lp;
+  },
+  setWater(v) {
+    if (!this.water.node) return;
+    const t = this.ctx.currentTime;
+    const g = Math.max(0, Math.min(0.34, v));
+    this.water.node.gain.setTargetAtTime(g, t, 0.35);
+    this.water.lp.frequency.setTargetAtTime(380 + g * 700, t, 0.5);
+  },
   burst({ dur = 0.5, type = 'bandpass', freq = 800, q = 1.2, gain = 0.2, pan = 0, sweepTo = null }) {
     if (!this.ctx || this.muted) return;
     const t0 = this.ctx.currentTime;
@@ -2025,6 +2049,7 @@ function update(dt, dtT) {
   if (keys['d'] || keys['arrowright']) mx += 1;
   const mag = Math.hypot(mx, mz);
   const running = mag > 0.86;
+  let tx = 0, tz = 0;
   if (!paused && mag > 0.08) {
     const s = Math.min(1, mag);
     player.speed = running ? 3.2 : 1.9;
@@ -2034,15 +2059,31 @@ function update(dt, dtT) {
     const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const rgt = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
     const v = fwd.multiplyScalar(nz).add(rgt.multiplyScalar(nx));
-    player.pos.x += v.x * player.speed * dt;
-    player.pos.z += v.z * player.speed * dt;
-    resolve(player.pos);
+    tx = v.x * player.speed; tz = v.z * player.speed;
     player.bob += dt * 8.5;
     stepAccum += dt;
     if (stepAccum > (running ? 0.34 : 0.5)) { stepAccum = 0; audio.step(); }
   }
+  // ramp instead of snap: the thumb has weight, so the feet do too
+  const ramp = 1 - Math.exp(-11 * dt);
+  player.vel.x += (tx - player.vel.x) * ramp;
+  player.vel.z += (tz - player.vel.z) * ramp;
+  if (Math.abs(player.vel.x) > 0.001 || Math.abs(player.vel.z) > 0.001) {
+    player.pos.x += player.vel.x * dt;
+    player.pos.z += player.vel.z * dt;
+    resolve(player.pos);
+  }
+  // the closer to the well, the clearer the water under the tiles
+  if (audio.water.node) {
+    const dw = Math.hypot(player.pos.x - WELL.x, player.pos.z - WELL.z);
+    const near = Math.max(0, 1 - dw / 26);
+    audio.setWater(0.05 + near * near * 0.28);
+  }
   camera.position.set(player.pos.x, 1.62 + Math.sin(player.bob) * 0.012, player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, 0);
+  const follow = 1 - Math.exp(-24 * dt);
+  player.camYaw += (player.yaw - player.camYaw) * follow;
+  player.camPitch += (player.pitch - player.camPitch) * follow;
+  camera.rotation.set(player.camPitch, player.camYaw, 0);
   bounce.position.set(player.pos.x, 1.2, player.pos.z);
 
   // doors swing
@@ -2138,7 +2179,7 @@ window.addEventListener('orientationchange', () => setTimeout(fitCamera, 260));
 document.getElementById('startBtn').addEventListener('click', () => {
   el.intro.classList.add('hide');
   el.hud.classList.remove('hidden');
-  audio.init(); audio.resume();
+  audio.init(); audio.resume(); audio.startWater();
   preloadClips();
   playIntro();
 });
@@ -2163,7 +2204,7 @@ frame();
 /* ---------------- debug hooks (for visual checks) ---------------- */
 window.__dbg = {
   player, camera, houses, notes, doors, scene,
-  go(x, z, yaw, pitch) { player.pos.x = x; player.pos.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; },
+  go(x, z, yaw, pitch) { player.pos.x = x; player.pos.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; player.camYaw = player.yaw; player.camPitch = player.pitch; player.vel.x = 0; player.vel.z = 0; },
   readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hide'); paused = false; },
   readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
   ghostAt(x, z) { showGhost(x, z, 0.9); },
