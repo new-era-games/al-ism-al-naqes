@@ -775,6 +775,7 @@ function playCine(shots, onEnd) {
   cine.active = true; cine.shot = 0; cine.t = 0; cine.shots = shots; cine.onEnd = onEnd || null;
   paused = true;
   elCine.classList.remove('hidden'); elCine.classList.remove('out');
+  el.hud.classList.add('cine');
   setCineText(shots[0] ? shots[0].text : '');
   playVoice(shots[0] ? shots[0].voice : undefined);
   ghost.visible = false;
@@ -786,6 +787,7 @@ function setCineText(t) {
 }
 function endCine() {
   cine.active = false;
+  el.hud.classList.remove('cine');
   stopVoice();
   setCineText('');
   elCine.classList.add('out');
@@ -907,8 +909,12 @@ function playIntro() {
   hand.visible = false; hand.position.y = -1.3;
   lamps.forEach(l => { l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.05; });
   scene.fog.density = 0.075;
+  scene.getObjectByProperty('type', 'AmbientLight').intensity = 5.2;
+  moon.intensity = 4.0;
   playCine(introShots, () => {
     scene.fog.density = 0.032;
+    scene.getObjectByProperty('type', 'AmbientLight').intensity = 1.7;
+    moon.intensity = 1.15;
     lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
     rubble.visible = false; hand.visible = false;
     toast('حارة البئر. البيت اللي وراك بيتك.', 3600);
