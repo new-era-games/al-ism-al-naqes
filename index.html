@@ -104,7 +104,7 @@
   #prompt.on{opacity:1}
 
   #toast{
-    position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 74px);
+    position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 236px);
     text-align:center;font-size:13.5px;color:rgba(226,196,160,.85);
     opacity:0;transition:opacity .6s;text-shadow:0 2px 12px #000;padding:0 24px;
   }
@@ -235,8 +235,8 @@
       left:calc(env(safe-area-inset-left,0px) + 22px);
       right:calc(env(safe-area-inset-right,0px) + 22px)}
     .pill{font-size:12px;padding:6px 11px}
-    #toast{top:calc(env(safe-area-inset-top,0px) + 50px);font-size:12.5px}
-    #prompt{bottom:calc(env(safe-area-inset-bottom,0px) + 104px);font-size:13px}
+    #toast{bottom:calc(env(safe-area-inset-bottom,0px) + 104px);top:auto;font-size:12.5px}
+    #prompt{bottom:calc(env(safe-area-inset-bottom,0px) + 58px);font-size:13px}
     #act{width:96px;height:96px;font-size:15px;
       right:calc(env(safe-area-inset-right,0px) + 22px);
       bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
