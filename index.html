@@ -125,6 +125,27 @@
     box-shadow:0 0 26px rgba(240,190,130,.22), inset 0 0 22px rgba(240,190,130,.10)}
   #act:active{transform:scale(.94)}
 
+  #atk{
+    position:absolute;right:calc(env(safe-area-inset-right,0px) + 126px);bottom:calc(env(safe-area-inset-bottom,0px) + 50px);
+    width:72px;height:72px;border-radius:50%;
+    border:1px solid rgba(214,150,120,.30);
+    background:radial-gradient(circle at 50% 40%, rgba(74,40,30,.55), rgba(10,10,12,.55));
+    color:rgba(232,214,196,.55);font-family:inherit;font-size:15px;font-weight:600;
+    pointer-events:auto;opacity:0;transition:opacity .25s,transform .1s,border-color .2s;
+    backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);touch-action:none;
+  }
+  #atk.on{opacity:.92;border-color:rgba(226,150,120,.7);color:#f3ded0;
+    box-shadow:0 0 24px rgba(220,110,80,.18), inset 0 0 18px rgba(220,110,80,.08)}
+  #atk.press{transform:scale(.92)}
+  #hp{
+    position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 16px);transform:translateX(-50%);
+    display:flex;gap:7px;opacity:0;transition:opacity .35s;pointer-events:none;
+  }
+  #hp.on{opacity:1}
+  #hp span{width:15px;height:4px;border-radius:3px;display:block;background:rgba(232,226,214,.14)}
+  #hp span.full{background:linear-gradient(90deg,#c9b795,#e9dcc3);box-shadow:0 0 10px rgba(230,190,140,.3)}
+  #hp span.gone{background:rgba(140,64,52,.4)}
+
   #joyBase{
     position:absolute;width:112px;height:112px;border-radius:50%;
     border:1px solid rgba(232,226,214,.14);background:rgba(10,12,14,.22);
@@ -242,6 +263,11 @@
       bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
       border-width:2px}
     #mute{left:calc(env(safe-area-inset-left,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:32px;height:32px;font-size:13px}
+    #atk{width:76px;height:76px;font-size:15px;
+      right:calc(env(safe-area-inset-right,0px) + 132px);
+      bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
+    #hp{top:calc(env(safe-area-inset-top,0px) + 10px);gap:6px}
+    #hp span{width:14px;height:4px}
   }
 
   /* ---- turn the phone ---- */
@@ -294,8 +320,10 @@
   <div id="cross"></div>
   <div id="prompt"></div>
   <div id="toast"></div>
+  <div id="hp"></div>
   <div id="joyBase"><div id="joyKnob"></div></div>
   <button id="act" type="button" aria-label="إجراء"></button>
+  <button id="atk" type="button" aria-label="اضرب">اضرب</button>
 </div>
 
 <button id="mute" type="button" aria-label="الصوت">♪</button>
@@ -304,7 +332,7 @@
   <div class="kicker">لعبة رعب</div>
   <h1>الاسم الناقص</h1>
   <p class="sub">حارة البئر.<br>كل جيل يدفع اسمًا، وكلهم «يسافرون».</p>
-  <p class="hint">تحرّك بالدراع الأيسر · انظر بالسحب على اليمين · اضغط «افتح» عند الأبواب</p>
+  <p class="hint">تحرّك بالدراع الأيسر · انظر بالسحب على اليمين · اضغط «افتح» عند الأبواب<br>وفي حاجة بقت تطلع من تحت البلاط. الحديدة اللي جانب بابك هتنفعك.</p>
   <button id="startBtn" type="button">ابدأ</button>
 </div>
 
