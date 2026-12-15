@@ -1,0 +1,1409 @@
+import * as THREE from 'three';
+
+/* ============================================================
+   الشارع — haunted city block
+   ============================================================ */
+
+const host = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04050a);
+scene.fog = new THREE.FogExp2(0x070a10, 0.032);
+
+const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.04, 90);
+camera.rotation.order = 'YXZ';
+const player = { pos: new THREE.Vector3(0, 1.62, 27.2), yaw: 0, pitch: 0, bob: 0, speed: 1.9 };
+
+/* ---------------- ugly procedural textures ---------------- */
+function makeTex(size, draw, repX = 1, repY = 1, srgb = true) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repX, repY);
+  t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function grain(g, s, n, a) {
+  for (let i = 0; i < n; i++) {
+    const v = Math.random() * 255;
+    g.fillStyle = `rgba(${v},${v},${v},${a})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+}
+function blotches(g, s, n, rgb, maxR, alpha) {
+  for (let i = 0; i < n; i++) {
+    const x = Math.random() * s, y = Math.random() * s, r = 8 + Math.random() * maxR;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, `rgba(${rgb},${alpha})`);
+    grd.addColorStop(0.6, `rgba(${rgb},${alpha * 0.5})`);
+    grd.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+}
+// wet, peeling, stained plaster
+function dampWall(seed) {
+  return makeTex(512, (g, s) => {
+    g.fillStyle = '#3a3833'; g.fillRect(0, 0, s, s);
+    // peeling patches
+    for (let i = 0; i < 26; i++) {
+      const x = Math.random() * s, y = Math.random() * s, w = 20 + Math.random() * 90, h = 14 + Math.random() * 70;
+      g.fillStyle = `rgba(${70 + Math.random() * 20},${66 + Math.random() * 18},${58 + Math.random() * 16},${0.10 + Math.random() * 0.22})`;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) g.lineTo(x + Math.cos(k) * w * (0.4 + Math.random() * 0.6), y + Math.sin(k * 1.7) * h * (0.3 + Math.random() * 0.7));
+      g.closePath(); g.fill();
+    }
+    // water stains with rings
+    for (let i = 0; i < 9; i++) {
+      const x = Math.random() * s, y = Math.random() * s * 0.8, r = 26 + Math.random() * 70;
+      blotches(g, s, 1, '52,40,26', r, 0.22);
+      g.strokeStyle = 'rgba(40,30,18,.18)';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(x, y, r * 0.8, 0, 7); g.stroke();
+      g.beginPath(); g.arc(x, y, r * 0.55, 0, 7); g.stroke();
+    }
+    // mould creeping up from the bottom
+    blotches(g, s, 26, '18,26,18', 60, 0.30);
+    const lg = g.createLinearGradient(0, s * 0.55, 0, s);
+    lg.addColorStop(0, 'rgba(10,16,12,0)'); lg.addColorStop(1, 'rgba(10,16,12,.55)');
+    g.fillStyle = lg; g.fillRect(0, s * 0.55, s, s * 0.45);
+    // drips from the ceiling
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * s, w = 1 + Math.random() * 3, h = 20 + Math.random() * 160;
+      const dg = g.createLinearGradient(0, 0, 0, h);
+      dg.addColorStop(0, 'rgba(26,20,12,.30)'); dg.addColorStop(1, 'rgba(26,20,12,0)');
+      g.fillStyle = dg; g.fillRect(x, 0, w, h);
+    }
+    // cracks
+    g.strokeStyle = 'rgba(12,10,8,.55)';
+    for (let i = 0; i < 12; i++) {
+      let x = Math.random() * s, y = Math.random() * s;
+      g.lineWidth = 0.6 + Math.random() * 1.2;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 7; k++) { x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.3) * 40; g.lineTo(x, y); }
+      g.stroke();
+    }
+    grain(g, s, 9000, 0.06);
+  }, 1.6, 1.1);
+}
+const wallA = dampWall(1), wallB = dampWall(2), wallC = dampWall(3);
+
+const streetTex = makeTex(512, (g, s) => {
+  g.fillStyle = '#15161a'; g.fillRect(0, 0, s, s);
+  blotches(g, s, 30, '10,10,12', 80, 0.4);
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(${30 + Math.random() * 20},${30 + Math.random() * 20},${34 + Math.random() * 20},${0.15 + Math.random() * 0.25})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 6 + Math.random() * 26, 4 + Math.random() * 18);
+  }
+  g.strokeStyle = 'rgba(6,6,8,.8)'; g.lineWidth = 1.6;
+  for (let i = 0; i < 22; i++) {
+    let x = Math.random() * s, y = Math.random() * s;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; g.lineTo(x, y); }
+    g.stroke();
+  }
+  grain(g, s, 14000, 0.07);
+}, 6, 18);
+
+const tileTex = makeTex(512, (g, s) => {
+  g.fillStyle = '#26241f'; g.fillRect(0, 0, s, s);
+  const n = 4, t = s / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const v = 30 + Math.random() * 18;
+    g.fillStyle = `rgb(${v + 6},${v + 2},${v - 4})`;
+    g.fillRect(i * t + 2, j * t + 2, t - 4, t - 4);
+    if (Math.random() < 0.3) {
+      g.strokeStyle = 'rgba(8,8,8,.7)'; g.lineWidth = 1;
+      let x = i * t + 6, y = j * t + 6;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * t * 0.5; y += (Math.random() - 0.5) * t * 0.5; g.lineTo(x, y); }
+      g.stroke();
+    }
+  }
+  blotches(g, s, 24, '14,12,10', 50, 0.4);
+  grain(g, s, 8000, 0.06);
+}, 3, 3);
+
+const concreteTex = makeTex(256, (g, s) => {
+  g.fillStyle = '#2b2a26'; g.fillRect(0, 0, s, s);
+  blotches(g, s, 20, '14,14,12', 40, 0.35);
+  g.strokeStyle = 'rgba(8,8,8,.5)';
+  for (let i = 0; i < 10; i++) {
+    let x = Math.random() * s, y = Math.random() * s;
+    g.lineWidth = 0.5 + Math.random();
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 30; y += (Math.random() - 0.5) * 30; g.lineTo(x, y); }
+    g.stroke();
+  }
+  grain(g, s, 6000, 0.07);
+}, 2, 2);
+
+const M = {
+  wallA: new THREE.MeshStandardMaterial({ map: wallA, roughness: 0.98 }),
+  wallB: new THREE.MeshStandardMaterial({ map: wallB, roughness: 0.98 }),
+  wallC: new THREE.MeshStandardMaterial({ map: wallC, roughness: 0.98 }),
+  street: new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.85 }),
+  tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.7 }),
+  concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.95 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.85 }),
+  woodOld: new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.9 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x4a4a46, roughness: 0.45, metalness: 0.7 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x040404, roughness: 1 }),
+  cloth: new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 1 }),
+  paper: new THREE.MeshStandardMaterial({ color: 0xc4bdab, roughness: 0.95, emissive: 0x2a2210, emissiveIntensity: 1.1 }),
+  brick: new THREE.MeshStandardMaterial({ color: 0x2e2420, roughness: 0.95 }),
+};
+
+/* ---------------- world helpers ---------------- */
+const world = new THREE.Group();
+scene.add(world);
+const colliders = [];      // {x0,x1,z0,z1}
+const interactables = [];  // {kind, mesh, ...}
+
+function collider(x0, x1, z0, z1) { colliders.push({ x0, x1, z0, z1 }); }
+
+function box(w, h, d, mat, x, y, z, cast = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = true;
+  return m;
+}
+function plane(w, h, mat, x, y, z, rx, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx || 0, ry || 0, 0);
+  m.receiveShadow = true;
+  return m;
+}
+
+// a shadow that does not belong to anything
+const shadowTex = makeTex(128, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  const grd = g.createRadialGradient(s * 0.5, s * 0.55, 4, s * 0.5, s * 0.5, s * 0.5);
+  grd.addColorStop(0, 'rgba(0,0,0,.92)'); grd.addColorStop(0.55, 'rgba(0,0,0,.55)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, s, s);
+}, 1, 1, false);
+const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.85, depthWrite: false });
+
+function wrongShadow(w, h, x, y, z, ry, opacity) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), shadowMat.clone());
+  m.material.opacity = opacity === undefined ? 0.8 : opacity;
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  m.renderOrder = 2;
+  world.add(m);
+  return m;
+}
+// a human silhouette that stands where nobody stands
+const figureTex = makeTex(128, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  g.fillStyle = 'rgba(0,0,0,.92)';
+  g.beginPath(); g.arc(s * 0.5, s * 0.17, s * 0.085, 0, 7); g.fill();
+  g.beginPath();
+  g.moveTo(s * 0.40, s * 0.26); g.lineTo(s * 0.60, s * 0.26);
+  g.lineTo(s * 0.66, s * 0.66); g.lineTo(s * 0.56, s * 0.66);
+  g.lineTo(s * 0.60, s * 0.98); g.lineTo(s * 0.52, s * 0.98);
+  g.lineTo(s * 0.50, s * 0.72); g.lineTo(s * 0.48, s * 0.98); g.lineTo(s * 0.40, s * 0.98);
+  g.lineTo(s * 0.44, s * 0.66); g.lineTo(s * 0.34, s * 0.66); g.closePath(); g.fill();
+}, 1, 1, false);
+const figureMat = new THREE.MeshBasicMaterial({ map: figureTex, transparent: true, opacity: 0.9, depthWrite: false });
+
+/* ---------------- the street ---------------- */
+const ROAD_HALF = 4, WALK_EDGE = 6.4, FRONT = 6.5, STREET_Z0 = -36, STREET_Z1 = 32;
+
+const road = plane(ROAD_HALF * 2, STREET_Z1 - STREET_Z0, M.street, 0, 0.001, (STREET_Z0 + STREET_Z1) / 2, -Math.PI / 2);
+world.add(road);
+// kerbs and pavements
+[-1, 1].forEach(sgn => {
+  const walkW = WALK_EDGE - ROAD_HALF;
+  const walk = box(walkW, 0.16, STREET_Z1 - STREET_Z0, M.concrete, sgn * (ROAD_HALF + walkW / 2), 0.08, (STREET_Z0 + STREET_Z1) / 2, false);
+  world.add(walk);
+  const kerb = box(0.16, 0.2, STREET_Z1 - STREET_Z0, M.concrete, sgn * (ROAD_HALF + 0.08), 0.1, (STREET_Z0 + STREET_Z1) / 2, false);
+  world.add(kerb);
+});
+// faint road markings, half worn away
+for (let z = STREET_Z0 + 3; z < STREET_Z1; z += 6) {
+  const m = plane(0.18, 2.2, new THREE.MeshStandardMaterial({ color: 0x6a6656, roughness: 1, transparent: true, opacity: 0.25 }), 0, 0.004, z, -Math.PI / 2);
+  world.add(m);
+}
+
+/* ---------------- houses ---------------- */
+const houses = {};
+
+function buildHouse(cfg) {
+  const { id, num, side, z, w = 7, d = 6, h = 2.9, mat = M.wallA, doorOpen = false, doorway = 1.25 } = cfg;
+  const sgn = side === 'R' ? 1 : -1;
+  const xFront = sgn * FRONT;
+  const xBack = sgn * (FRONT + d);
+  const z0 = z - w / 2, z1 = z + w / 2;
+  const g = new THREE.Group();
+  world.add(g);
+  const T = 0.28;
+
+  // floor + ceiling
+  g.add(plane(d, w, M.tile, (xFront + xBack) / 2, 0.005, z, -Math.PI / 2));
+  g.add(plane(d, w, M.concrete, (xFront + xBack) / 2, h, z, Math.PI / 2));
+
+  // side walls
+  g.add(box(d, h, T, mat, (xFront + xBack) / 2, h / 2, z0 + T / 2));
+  g.add(box(d, h, T, mat, (xFront + xBack) / 2, h / 2, z1 - T / 2));
+  collider(Math.min(xFront, xBack), Math.max(xFront, xBack), z0 - 0.05, z0 + T);
+  collider(Math.min(xFront, xBack), Math.max(xFront, xBack), z1 - T, z1 + 0.05);
+  // back wall
+  g.add(box(T, h, w, mat, xBack, h / 2, z));
+  collider(sgn > 0 ? xBack - T : xBack, sgn > 0 ? xBack : xBack + T, z0, z1);
+
+  // front wall with a doorway
+  const dz0 = z - doorway / 2, dz1 = z + doorway / 2;
+  const segW1 = dz0 - z0, segW2 = z1 - dz1;
+  g.add(box(T, h, segW1, mat, xFront, h / 2, z0 + segW1 / 2));
+  g.add(box(T, h, segW2, mat, xFront, h / 2, dz1 + segW2 / 2));
+  const doorH = 2.15;
+  g.add(box(T, h - doorH, doorway, mat, xFront, doorH + (h - doorH) / 2, z));
+  collider(sgn > 0 ? xFront - T / 2 : xFront - T / 2, sgn > 0 ? xFront + T / 2 : xFront + T / 2, z0, dz0);
+  collider(sgn > 0 ? xFront - T / 2 : xFront - T / 2, sgn > 0 ? xFront + T / 2 : xFront + T / 2, dz1, z1);
+  // lintel collider is above head height, skip
+
+  // outside facade: dirt band, number plate, windows
+  const numTex = makeTex(128, (gg, s) => {
+    gg.fillStyle = '#1a1a17'; gg.fillRect(0, 0, s, s);
+    gg.fillStyle = '#cfc7b4';
+    gg.font = 'bold 84px serif';
+    gg.textAlign = 'center'; gg.textBaseline = 'middle';
+    gg.fillText(num, s / 2, s / 2 + 4);
+    grain(gg, s, 1200, 0.25);
+  }, 1, 1);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshStandardMaterial({ map: numTex, roughness: 0.9 }));
+  plate.position.set(xFront + sgn * (T / 2 + 0.01), 1.95, z + doorway / 2 + 0.55);
+  plate.rotation.y = sgn > 0 ? -Math.PI / 2 : Math.PI / 2;
+  g.add(plate);
+
+  // upper facade (the building above the ground floor)
+  const upper = box(0.5, 6.2, w, M.wallB, xFront + sgn * 0.25, h + 3.1, z, false);
+  world.add(upper);
+  // a couple of windows, some lit
+  for (let i = 0; i < 3; i++) {
+    const lit = Math.random() < 0.35;
+    const wx = xFront + sgn * 0.02, wy = h + 1.0 + i * 1.7, wz = z0 + 1.2 + i * 2.1;
+    const winMat = lit
+      ? new THREE.MeshBasicMaterial({ color: Math.random() < 0.2 ? 0x2b4a30 : 0x7a5c33 })
+      : new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 1 });
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.25), winMat);
+    win.position.set(wx, wy, wz);
+    win.rotation.y = sgn > 0 ? -Math.PI / 2 : Math.PI / 2;
+    world.add(win);
+
+  }
+
+  const house = { id, num, side, sgn, z, w, d, h, xFront, xBack, z0, z1, group: g, doorOpen };
+  houses[id] = house;
+  return house;
+}
+
+/* ---------------- doors ---------------- */
+const doors = [];
+
+function addDoor(house, opts = {}) {
+  const { sgn, xFront, z, doorway = 1.25 } = house;
+  const hgt = opts.height || 2.13;
+  const pivot = new THREE.Group();
+  pivot.position.set(xFront, 0, z - doorway / 2);
+  world.add(pivot);
+  const panelMat = opts.burnt ? new THREE.MeshStandardMaterial({ color: 0x14100c, roughness: 1 })
+    : new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.9 });
+  const panel = box(0.07, hgt, doorway - 0.04, panelMat, 0, hgt / 2, doorway / 2);
+  pivot.add(panel);
+  pivot.add(box(0.09, 0.5, doorway - 0.34, new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1 }), 0, hgt * 0.66, doorway / 2, false));
+  pivot.add(box(0.09, 0.5, doorway - 0.34, new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1 }), 0, hgt * 0.3, doorway / 2, false));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.metal);
+  knob.position.set(-0.06, 1.02, doorway - 0.16);
+  pivot.add(knob);
+
+  const col = { x0: xFront - 0.15, x1: xFront + 0.15, z0: z - doorway / 2, z1: z + doorway / 2 };
+  colliders.push(col);
+
+  const door = {
+    kind: 'door', house, pivot, open: !!opts.open, t: opts.open ? 1 : 0, col,
+    locked: !!opts.locked, label: opts.locked ? 'الباب مقفول' : 'افتح',
+    openAngle: sgn * 1.5,
+  };
+  interactables.push(door);
+  doors.push(door);
+  return door;
+}
+function toggleDoor(d) {
+  if (d.locked && d.needsKey && hasKey) { d.locked = false; audio.creak(panOf(d.pivot.position), 0.7); toast('الباب اتفتح بالمفتاح', 2200); }
+  if (d.locked) { audio.knock(0.5); toast(d.needsKey ? 'مقفول. محتاج مفتاح' : 'مش بيتفتح'); return; }
+  d.open = !d.open;
+  audio.creak(panOf(d.pivot.position), d.open ? 1 : 0.6);
+  if (d.open) d.col.x0 = d.col.x1 = 9999; else { d.col.x0 = d.house.xFront - 0.15; d.col.x1 = d.house.xFront + 0.15; }
+  if (!d.open) { d.col.z0 = d.house.z - 0.62; d.col.z1 = d.house.z + 0.62; }
+}
+
+/* ---------------- props ---------------- */
+function propTable(g, x, y, z, w = 1.1, d = 0.7, h = 0.75) {
+  const t = new THREE.Group();
+  t.position.set(x, y, z);
+  t.add(box(w, 0.06, d, M.woodOld, 0, h, 0));
+  [[-w / 2 + 0.06, -d / 2 + 0.06], [w / 2 - 0.06, -d / 2 + 0.06], [-w / 2 + 0.06, d / 2 - 0.06], [w / 2 - 0.06, d / 2 - 0.06]]
+    .forEach(([a, b]) => t.add(box(0.06, h, 0.06, M.wood, a, h / 2, b)));
+  g.add(t);
+  collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  return t;
+}
+function propChair(g, x, z, rotY = 0, scale = 1) {
+  const c = new THREE.Group();
+  c.position.set(x, 0, z);
+  c.rotation.y = rotY;
+  c.scale.setScalar(scale);
+  c.add(box(0.44, 0.05, 0.44, M.wood, 0, 0.44, 0));
+  c.add(box(0.44, 0.5, 0.05, M.wood, 0, 0.7, -0.2));
+  [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]].forEach(([a, b]) => c.add(box(0.04, 0.44, 0.04, M.wood, a, 0.22, b)));
+  g.add(c);
+  collider(x - 0.3, x + 0.3, z - 0.3, z + 0.3);
+  return c;
+}
+function propBed(g, x, z, rotY = 0, w = 1.2, l = 2.0) {
+  const b = new THREE.Group();
+  b.position.set(x, 0, z);
+  b.rotation.y = rotY;
+  b.add(box(w, 0.28, l, M.wood, 0, 0.14, 0));
+  b.add(box(w - 0.08, 0.16, l - 0.1, M.cloth, 0, 0.36, 0));
+  b.add(box(w - 0.16, 0.1, 0.32, new THREE.MeshStandardMaterial({ color: 0x5a5348, roughness: 1 }), 0, 0.46, -l / 2 + 0.28));
+  g.add(b);
+  collider(x - w / 2 - 0.05, x + w / 2 + 0.05, z - l / 2 - 0.05, z + l / 2 + 0.05);
+  return b;
+}
+function propShelf(g, x, z, rotY = 0, h = 1.8) {
+  const s = new THREE.Group();
+  s.position.set(x, 0, z);
+  s.rotation.y = rotY;
+  s.add(box(1.1, h, 0.3, M.wood, 0, h / 2, 0));
+  for (let i = 1; i < 4; i++) s.add(box(1.0, 0.03, 0.26, M.woodOld, 0, (h / 4) * i, 0.01));
+  g.add(s);
+  collider(x - 0.6, x + 0.6, z - 0.25, z + 0.25);
+  return s;
+}
+function propBoxes(g, x, z, n = 3) {
+  for (let i = 0; i < n; i++) {
+    const s = 0.3 + Math.random() * 0.35;
+    g.add(box(s, s * 0.8, s, M.brick, x + (Math.random() - 0.5) * 0.9, s * 0.4 + (i > 1 ? 0.3 : 0), z + (Math.random() - 0.5) * 0.9));
+  }
+  collider(x - 0.7, x + 0.7, z - 0.7, z + 0.7);
+}
+
+/* ---------------- notes (clues) ---------------- */
+const notes = [];
+
+function addNote(house, x, y, z, ry, data) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.3), M.paper);
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  world.add(m);
+  const note = { kind: 'note', mesh: m, data, houseId: house ? house.id : null };
+  interactables.push(note);
+  notes.push(note);
+  return note;
+}
+function readNote(n) {
+  const d = n.data;
+  if (d.id === 'key') hasKey = true;
+  if (d.id === 'tape') hasTape = true;
+  if (d.id === 'record') hasRecord = true;
+  if (d.variant && hasTape && hasRecord) { fullName = true; }
+  if (!n.data.read) {
+    n.data.read = true;
+    readCount++;
+    bookEntries.push({ title: n.data.title, text: n.data.text });
+    audio.page();
+    worseT = 0;
+    if (worseStep > 0) worseStep = Math.max(0, worseStep - 1);
+    checkProgress();
+  }
+  const body = (d.variant && fullName) ? d.text2 : d.text;
+  showNote(d.title, body);
+  if (d.id === 'key') toast('خدت المفتاح', 2400);
+  if (d.variant && fullName) toast('الاسم بقى كامل', 3000);
+}
+
+/* ---------------- street lamps ---------------- */
+const lamps = [];
+[[-5.2, -28], [5.2, -16], [-5.2, -4], [5.2, 8], [-5.2, 20]].forEach(([x, z], i) => {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  world.add(g);
+  g.add(box(0.12, 5.2, 0.12, M.metal, 0, 2.6, 0));
+  const arm = box(0.08, 0.08, 1.0, M.metal, 0, 5.1, x > 0 ? -0.45 : 0.45);
+  g.add(arm);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x1a1a16, roughness: 0.7, emissive: 0xffb060, emissiveIntensity: 1.4 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), headMat);
+  head.position.set(0, 5.0, x > 0 ? -0.9 : 0.9);
+  g.add(head);
+  const light = new THREE.PointLight(0xffa757, 34, 26, 1.35);
+  light.position.copy(head.position);
+  light.castShadow = i === 2;
+  light.shadow.mapSize.set(512, 512);
+  light.shadow.bias = -0.002;
+  g.add(light);
+  lamps.push({ group: g, light, headMat, base: 34 });
+});
+
+/* ---------------- houses on the street ---------------- */
+const h7 = buildHouse({ id: 'h7', num: '٧', side: 'R', z: 6, mat: M.wallA, h: 2.85 });
+const h5 = buildHouse({ id: 'h5', num: '٥', side: 'R', z: -6, mat: M.wallC, h: 2.9 });
+const h3 = buildHouse({ id: 'h3', num: '٣', side: 'R', z: -18, mat: M.wallB, h: 2.45 });
+const h12 = buildHouse({ id: 'h12', num: '١٢', side: 'L', z: 10, mat: M.wallC, h: 3.1 });
+const h9 = buildHouse({ id: 'h9', num: '٩', side: 'L', z: -2, mat: M.wallA, h: 2.8 });
+const h14 = buildHouse({ id: 'h14', num: '١٤', side: 'L', z: -14, mat: M.wallB, h: 2.9 });
+
+/* ===== بيت ٧ — الحاج سليمان (مقفول) ===== */
+{
+  const H = h7;
+  const d = addDoor(H, { open: false, locked: true, needsKey: true });
+  const ix = (H.xFront + H.xBack) / 2;
+  propTable(H.group, ix - 0.3, 0, H.z + 1.3, 1.4, 0.8, 0.8);
+  propShelf(H.group, H.xBack + 0.2, H.z - 1.4, Math.PI / 2, 2.0);
+  propChair(H.group, ix - 1.0, H.z + 1.3, 1.5, 1.0);
+  const dl = new THREE.PointLight(0xffcf9a, 15, 8, 1.5);
+  dl.position.set(ix - 0.3, 1.1, H.z + 1.1);
+  H.group.add(dl);
+  const deskLamp = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.17, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2a26, emissive: 0xffb070, emissiveIntensity: 0.9, side: THREE.DoubleSide }));
+  deskLamp.position.set(ix - 0.3, 1.06, H.z + 1.1);
+  deskLamp.rotation.x = Math.PI;
+  H.group.add(deskLamp);
+  addNote(H, ix - 0.3, 0.88, H.z + 1.3, 0, {
+    id: 'record', key: true, title: 'دفتر الأسماء',
+    text: 'سنة ١٩٦٣ — ................ (مشطوب)\nسنة ١٩٨١ — سعاد إبراهيم\nسنة ١٩٩٩ — محمود فتحي\nسنة ٢٠١٧ — نادية سليم\nسنة ٢٠٢٥ — هدى مصطفى\n\nكل جيل اسم. مكتوب فوق: "اللي بيتدفع مش بيموت. اللي بيتدفع بيسافر."',
+  });
+  // a name struck out so hard the paper tore
+  const tornTex = makeTex(128, (g, s) => {
+    g.fillStyle = '#b8b09c'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#221e18'; g.lineWidth = 2;
+    for (let i = 0; i < 22; i++) { g.beginPath(); g.moveTo(6 + Math.random() * 20, 10 + Math.random() * 26); g.lineTo(40 + Math.random() * 60, 12 + Math.random() * 24); g.stroke(); }
+    grain(g, s, 1200, 0.25);
+  }, 1, 1);
+  const torn = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.16), new THREE.MeshStandardMaterial({ map: tornTex, roughness: 1 }));
+  torn.position.set(ix + 0.5, 0.86, H.z + 1.5);
+  torn.rotation.x = -Math.PI / 2;
+  H.group.add(torn);
+}
+
+/* ===== بيت ١٢ — أم سعاد ===== */
+{
+  const H = h12;
+  addDoor(H, { open: false });
+  const ix = (H.xFront + H.xBack) / 2;
+  propBed(H.group, ix - 1.4, H.z - 1.3, Math.PI / 2, 1.05, 1.85);
+  propTable(H.group, ix + 1.2, 0, H.z - 1.6, 0.6, 0.5, 0.85);
+  const big = propChair(H.group, ix + 1.2, H.z + 0.8, -1.2, 1.5);
+  // the cassette player, still warm
+  const player = box(0.34, 0.12, 0.22, new THREE.MeshStandardMaterial({ color: 0x1d1d1a, roughness: 0.8 }), ix + 1.2, 0.92, H.z - 1.6);
+  H.group.add(player);
+  const redLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3a1a }));
+  redLed.position.set(ix + 1.32, 0.96, H.z - 1.52);
+  H.group.add(redLed);
+  const pl = new THREE.PointLight(0xff5a2a, 0.6, 1.4, 2);
+  pl.position.set(ix + 1.32, 0.96, H.z - 1.5);
+  H.group.add(pl);
+  const ll = new THREE.PointLight(0xffb066, 9, 8, 1.6);
+  ll.position.set(ix - 0.6, 2.1, H.z + 0.6);
+  H.group.add(ll);
+  addNote(H, ix + 1.2, 0.98, H.z - 1.6, 0, {
+    id: 'tape', key: true, title: 'شريط كاسيت',
+    text: 'صوت جدي، بيسعل قبل ما يتكلم:\n"أول مرة دفعنا اسم. كنا لسه صغيرين. البنت اللي كانت بتشتغل عند سيد الحارة... اسمها كان سُـ..."\n\nالشريط بيقطع هنا. وبعدين مفيش غير صوت ماية.',
+  });
+  addNote(H, ix - 0.2, 1.35, H.z0 + 0.18, 0, {
+    id: 'suad', title: 'ورقة على الحيطة',
+    text: 'أنا مش هقفل الباب بالليل. لو قفلته، بتفضل تخبط.\nوأنا عارفة مين اللي بيخبط، ومش هقول لحد.',
+  });
+  wrongShadow(1.15, 1.95, H.xBack - 0.55, 1.05, H.z - 2.1, -Math.PI / 2, 0.5);
+}
+
+/* ===== بيت ٥ — فاضي (بيتعلم منه) ===== */
+{
+  const H = h5;
+  addDoor(H, { open: true });
+  const ix = (H.xFront + H.xBack) / 2;
+  propBoxes(H.group, ix + 0.6, H.z + 1.2, 3);
+  addNote(H, H.xBack - 0.2, 1.5, H.z - 1.6, Math.PI / 2, {
+    id: 'empty5', title: 'ورقة على الحيطة',
+    text: 'البيت فاضي من سنين. اللي يسكن فيه بيمشي في نفس الشهر.\nبيقولوا سافر. كلهم بيسافروا في نفس الشهر.',
+  });
+  const l = new THREE.PointLight(0x9fb0c0, 3.0, 6, 1.7);
+  l.position.set(ix, 2.2, H.z);
+  H.group.add(l);
+}
+
+/* ===== بيت ٣ — فاضي (حكاية صغيرة) ===== */
+{
+  const H = h3;
+  addDoor(H, { open: false });
+  const ix = (H.xFront + H.xBack) / 2;
+  propChair(H.group, ix + 1.0, H.z + 0.9, -1.1, 1.0);
+  propTable(H.group, ix - 0.4, 0, H.z - 1.2, 0.9, 0.6, 0.7);
+  addNote(H, ix - 0.4, 0.78, H.z - 1.2, 0, {
+    id: 'story3', title: 'ورقة على الترابيزة',
+    text: 'الماية اللي تحت البلاط سمعتها أول مرة وأنا عندي سبع سنين.\nأبويا قالي دي مواسير. بعدها بشهر، بنت الجيران سافرت.\nمحدش قال رايحة فين.',
+  });
+  const ll = new THREE.PointLight(0xffb066, 4.0, 6, 1.8);
+  ll.position.set(ix, 2.2, H.z);
+  H.group.add(ll);
+}
+
+/* ===== بيت ٩ — المفتاح ===== */
+{
+  const H = h9;
+  addDoor(H, { open: true });
+  const ix = (H.xFront + H.xBack) / 2;
+  propShelf(H.group, H.xBack + 0.2, H.z - 1.0, Math.PI / 2, 1.6);
+  propChair(H.group, ix + 1.2, H.z + 1.0, 0.6, 1.0);
+  const key = new THREE.Group();
+  key.position.set(H.xBack - 0.2, 1.35, H.z + 0.6);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 12), M.metal);
+  key.add(ring);
+  key.add(box(0.012, 0.1, 0.03, M.metal, 0, -0.07, 0, false));
+  const tag = box(0.055, 0.02, 0.085, M.woodOld, 0.07, -0.05, 0, false);
+  key.add(tag);
+  H.group.add(key);
+  interactables.push({ kind: 'note', mesh: ring, houseId: H.id, data: { id: 'key', key: true, title: 'مفتاح على الحيطة', text: 'مفتاح قديم معلق على مسمار، ومعلق معاه لوح خشب مكتوب عليه: ٧.\nالبيت اللي بابه مقفول من سنين.' } });
+  const l = new THREE.PointLight(0xffc98a, 4.0, 6, 1.8);
+  l.position.set(ix, 2.1, H.z);
+  H.group.add(l);
+}
+
+/* ===== بيت ١٤ — الباب اللي مش بيتفتح ===== */
+{
+  const H = h14;
+  addDoor(H, { open: false, locked: true });
+  const pin = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.22), M.paper);
+  pin.position.set(H.xFront + 0.06, 1.45, H.z + 0.1);
+  pin.rotation.y = Math.PI / 2;
+  world.add(pin);
+  interactables.push({ kind: 'note', mesh: pin, houseId: H.id, data: { id: 'story14', title: 'ورقة على الباب', text: 'متخبطش.\nالباب ده مش هيفتح. اللي جرب قبلك سمع نفس الخبط اللي انت سمعته.\nبس هو سمع كمان صوت ماية.' } });
+}
+
+/* ---------------- blank facades between houses ---------------- */
+function fillWall(side, z0, z1) {
+  const sgn = side === 'R' ? 1 : -1;
+  const w = z1 - z0;
+  if (w <= 0.1) return;
+  world.add(box(0.5, 9, w, M.wallB, sgn * (FRONT + 0.25), 4.5, (z0 + z1) / 2, false));
+  collider(sgn * FRONT - 0.3, sgn * FRONT + 0.3, z0, z1);
+}
+fillWall('R', -36, -21.5); fillWall('R', -14.5, -9.5); fillWall('R', 9.5, 24);
+fillWall('L', -36, -17.5); fillWall('L', -10.5, -5.5); fillWall('L', 1.5, 6.5); fillWall('L', 13.5, 24);
+
+/* ---------------- the player's own house ---------------- */
+const HOME = { x0: -3, x1: 3, z0: 24, z1: 31, h: 2.9 };
+{
+  const { x0, x1, z0, z1, h } = HOME;
+  const g = new THREE.Group();
+  world.add(g);
+  g.add(plane(x1 - x0, z1 - z0, M.tile, 0, 0.005, (z0 + z1) / 2, -Math.PI / 2));
+  g.add(plane(x1 - x0, z1 - z0, M.concrete, 0, h, (z0 + z1) / 2, Math.PI / 2));
+  g.add(box(x1 - x0, h, 0.28, M.wallA, 0, h / 2, z1));           // back
+  g.add(box(0.28, h, z1 - z0, M.wallA, x0, h / 2, (z0 + z1) / 2)); // left
+  g.add(box(0.28, h, z1 - z0, M.wallA, x1, h / 2, (z0 + z1) / 2)); // right
+  collider(x0 - 0.3, x1 + 0.3, z1 - 0.3, z1 + 0.3);
+  collider(x0 - 0.3, x0 + 0.1, z0, z1);
+  collider(x1 - 0.1, x1 + 0.3, z0, z1);
+  // front wall with a doorway at x = 0
+  const dw = 1.2;
+  g.add(box((x0 * -1) - dw / 2, h, 0.28, M.wallA, (x0 - dw / 2) / 2, h / 2, z0));
+  g.add(box(x1 - dw / 2, h, 0.28, M.wallA, (x1 + dw / 2) / 2, h / 2, z0));
+  g.add(box(dw, h - 2.15, 0.28, M.wallA, 0, 2.15 + (h - 2.15) / 2, z0));
+  collider(x0, -dw / 2, z0 - 0.2, z0 + 0.2);
+  collider(dw / 2, x1, z0 - 0.2, z0 + 0.2);
+
+  // the door of his own house
+  const pivot = new THREE.Group();
+  pivot.position.set(-dw / 2, 0, z0);
+  world.add(pivot);
+  pivot.add(box(dw - 0.04, 2.13, 0.07, new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.9 }), dw / 2, 1.06, 0));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.metal);
+  knob.position.set(dw - 0.16, 1.02, -0.06);
+  pivot.add(knob);
+  const col = { x0: -dw / 2, x1: dw / 2, z0: z0 - 0.15, z1: z0 + 0.15 };
+  colliders.push(col);
+  const homeDoor = { kind: 'door', house: { xFront: 0, z: z0, id: 'home' }, pivot, open: true, t: 1, col, locked: false, openAngle: -1.5, isHome: true };
+  pivot.rotation.y = -1.5;
+  col.x0 = col.x1 = 9999;
+  interactables.push(homeDoor);
+  doors.push(homeDoor);
+
+  propBed(g, -1.7, 28.4, Math.PI / 2, 1.15, 2.0);
+  propTable(g, 1.3, 0, 29.2, 0.9, 0.55, 0.72);
+  propChair(g, 1.3, 28.3, Math.PI, 1.0);
+  // هدى's photos, pinned on the wall
+  const photoTex2 = makeTex(128, (gg, ss) => {
+    const grd = gg.createLinearGradient(0, 0, 0, ss);
+    grd.addColorStop(0, '#7a6a4e'); grd.addColorStop(1, '#2a2318');
+    gg.fillStyle = grd; gg.fillRect(0, 0, ss, ss);
+    gg.fillStyle = 'rgba(24,20,15,.85)';
+    gg.beginPath(); gg.arc(ss * 0.5, ss * 0.4, ss * 0.12, 0, 7); gg.fill();
+    gg.beginPath(); gg.moveTo(ss * 0.32, ss * 0.98); gg.lineTo(ss * 0.42, ss * 0.56); gg.lineTo(ss * 0.58, ss * 0.56); gg.lineTo(ss * 0.68, ss * 0.98); gg.closePath(); gg.fill();
+    // the girl in the background, always the same, always out of focus
+    gg.fillStyle = 'rgba(20,16,12,.55)';
+    gg.beginPath(); gg.arc(ss * 0.80, ss * 0.46, ss * 0.07, 0, 7); gg.fill();
+    gg.fillRect(ss * 0.76, ss * 0.52, ss * 0.09, ss * 0.34);
+    grain(gg, ss, 1400, 0.14);
+  }, 1, 1);
+  const photoMat2 = new THREE.MeshStandardMaterial({ map: photoTex2, roughness: 0.85 });
+  [[-0.5, 1.55], [0.15, 1.62], [0.75, 1.5]].forEach(([px, py], i) => {
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), photoMat2);
+    ph.position.set(px, py, 24.16);
+    g.add(ph);
+  });
+  const photoNote = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), photoMat2);
+  photoNote.position.set(-0.5, 1.55, 24.15);
+  g.add(photoNote);
+  interactables.push({ kind: 'note', mesh: photoNote, houseId: 'home', data: { id: 'heda', key: true, title: 'صور هدى', variant: true,
+    text: 'صور هدى من سنة ٢٠١٩ لسنة ٢٠٢٥.\nفي كل صورة، في الخلفية، نفس البنت. واقفة في نفس المكان.\nمش هدى. ومحدش في الحارة عارفها.',
+    text2: 'بصيت في الصور تاني.\nفي آخر صورة، البنت اللي في الخلفية لابسة بلوزة المدرسة، وعلى صدرها شريط اسم.\nمكتوب عليه: سُهى عبد الحميد.\n\nنفس الاسم اللي جدي كان بيحاول يقوله في الشريط.' } });
+  const l = new THREE.PointLight(0xffb877, 9, 9, 1.5);
+  l.position.set(0, 2.5, 27.6);
+  g.add(l);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe0b0, emissive: 0xffbb77, emissiveIntensity: 1.6 }));
+  bulb.position.set(0, 2.55, 27.6);
+  g.add(bulb);
+  addNote(null, 1.3, 0.8, 29.2, 0, {
+    id: 'n0', title: 'ورقة على الترابيزة',
+    text: 'رجعت الحارة بعد سبع سنين.\nأوضة هدى زي ما هي. هدومها، سريرها، صورها.\nكلهم بيقولوا سافرت. محدش بيقول رايحة فين.\n\nوتحت البلاط، في صوت ماية.',
+  });
+  // the end of the street behind his house
+  world.add(box(13.4, 9, 0.6, M.wallB, 0, 4.5, 31.6, false));
+  collider(-6.7, 6.7, 31.3, 32.0);
+  world.add(box(13.4, 9, 0.6, M.wallB, 0, 4.5, -36.6, false));
+  collider(-6.7, 6.7, -36.9, -36.3);
+}
+
+/* ---------------- the well under the alley ---------------- */
+const WELL = { x: 0, z: -25 };
+const wellG = new THREE.Group();
+wellG.position.set(WELL.x, 0, WELL.z);
+world.add(wellG);
+const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 0.35, 22, 1, true), new THREE.MeshStandardMaterial({ color: 0x23211c, roughness: 1, side: THREE.DoubleSide }));
+rim.position.y = 0.17;
+wellG.add(rim);
+const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const hole = new THREE.Mesh(new THREE.CircleGeometry(1.02, 22), holeMat);
+hole.rotation.x = -Math.PI / 2;
+hole.position.y = 0.2;
+wellG.add(hole);
+// a wet glint far down in it
+const glint = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), new THREE.MeshBasicMaterial({ color: 0x1b2a33 }));
+glint.rotation.x = -Math.PI / 2;
+glint.position.y = -0.9;
+wellG.add(glint);
+collider(WELL.x - 1.2, WELL.x + 1.2, WELL.z - 1.2, WELL.z + 1.2);
+const wellLight = new THREE.PointLight(0x6fa8c0, 2.2, 6, 1.6);
+wellLight.position.set(WELL.x, -0.4, WELL.z);
+world.add(wellLight);
+
+/* ---------------- the thing at the end of the street ---------------- */
+const ghost = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.0), figureMat.clone());
+ghost.visible = false;
+world.add(ghost);
+const ghostState = { active: false, timer: 0, seenTimer: 0, kind: 'idle' };
+
+function showGhost(x, z, opacity = 0.9) {
+  ghost.position.set(x, 1.0, z);
+  ghost.material.opacity = opacity;
+  ghost.visible = true;
+  ghostState.active = true;
+  ghostState.seenTimer = 0;
+  audio.whisper(0.5);
+}
+function hideGhost() { ghost.visible = false; ghostState.active = false; }
+
+/* ---------------- in-engine cutscenes ---------------- */
+const cine = { active: false, shot: 0, t: 0, shots: [], onEnd: null };
+const VOICE = ['audio/v1.wav', 'audio/v2.wav', 'audio/v3.wav', 'audio/v4.wav', 'audio/v5.wav'];
+let voiceEl = null;
+function playVoice(i) {
+  stopVoice();
+  if (i === undefined || i === null || audio.muted) return;
+  try {
+    voiceEl = new Audio(VOICE[i]);
+    voiceEl.volume = 0.95;
+    voiceEl.play().catch(() => {});
+  } catch (e) {}
+}
+function stopVoice() {
+  if (voiceEl) { try { voiceEl.pause(); voiceEl.currentTime = 0; } catch (e) {} voiceEl = null; }
+}
+const elCine = document.getElementById('cine');
+const elCineText = document.getElementById('cineText');
+
+function playCine(shots, onEnd) {
+  cine.active = true; cine.shot = 0; cine.t = 0; cine.shots = shots; cine.onEnd = onEnd || null;
+  paused = true;
+  elCine.classList.remove('hidden'); elCine.classList.remove('out');
+  setCineText(shots[0] ? shots[0].text : '');
+  playVoice(shots[0] ? shots[0].voice : undefined);
+  ghost.visible = false;
+}
+function setCineText(t) {
+  if (!t) { elCineText.classList.remove('on'); return; }
+  elCineText.innerHTML = t;
+  elCineText.classList.add('on');
+}
+function endCine() {
+  cine.active = false;
+  stopVoice();
+  setCineText('');
+  elCine.classList.add('out');
+  setTimeout(() => elCine.classList.add('hidden'), 950);
+  paused = false;
+  if (cine.onEnd) cine.onEnd();
+}
+function updateCine(dtT) {
+  const sh = cine.shots[cine.shot];
+  if (!sh) { endCine(); return; }
+  cine.t += dtT;
+  const k = Math.min(1, cine.t / sh.dur);
+  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  camera.position.lerpVectors(sh.p0, sh.p1, e);
+  const look = sh.l0.clone().lerp(sh.l1, e);
+  camera.lookAt(look);
+  if (sh.tick) sh.tick(k);
+  if (k >= 1) {
+    cine.shot++; cine.t = 0;
+    const nx = cine.shots[cine.shot];
+    if (!nx) { endCine(); return; }
+    setCineText(nx.text);
+    playVoice(nx.voice);
+  }
+}
+
+/* the well's own props: rubble that fills it, and a hand */
+const rubble = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0x1a1814, roughness: 1 }));
+rubble.position.set(WELL.x, 1.4, WELL.z);
+rubble.visible = false;
+world.add(rubble);
+const hand = new THREE.Group();
+{
+  const skin = new THREE.MeshStandardMaterial({ color: 0x6d6558, roughness: 0.9 });
+  const palm = box(0.16, 0.2, 0.06, skin, 0, 0, 0, false);
+  hand.add(palm);
+  for (let i = 0; i < 4; i++) hand.add(box(0.03, 0.14, 0.03, skin, -0.055 + i * 0.037, 0.16, 0, false));
+  hand.add(box(0.03, 0.1, 0.03, skin, 0.1, 0.05, 0, false));
+  hand.position.set(WELL.x, -1.4, WELL.z);
+  hand.rotation.z = 0.25;
+  hand.visible = false;
+  world.add(hand);
+}
+
+const P = (x, y, z) => new THREE.Vector3(x, y, z);
+const introShots = [
+  { dur: 6.5, p0: P(0, 1.75, 15), p1: P(0, 1.5, -1), l0: P(0, 1.2, -25), l1: P(0, 0.6, -25), text: '<b>حارة البئر</b>قبل ستين سنة، الحارة كانت أرض فاضية وبير.', voice: 0 },
+  { dur: 6.5, p0: P(0.4, 1.4, -12), p1: P(-1.6, 1.1, -21.5), l0: P(0, 0.4, -25), l1: P(0, 0.2, -25), text: 'البير كان أقدم من كل البيوت اللي حواليه.', voice: 1 },
+  {
+    dur: 7.0, p0: P(1.2, 3.6, -20), p1: P(0, 4.6, -23.4), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25),
+    text: 'وفي ليلة، البير اتقفل. حجارة، وطوب، وطين فوقيهم.', voice: 1,
+    tick(k) {
+      rubble.visible = true;
+      rubble.position.y = 1.4 - k * 1.25;
+      if (k > 0.1 && !this._s) { this._s = true; audio.thump(48, 0.4, 1.4); setTimeout(() => audio.thump(42, 0.3, 1.8), 900); }
+    },
+  },
+  {
+    dur: 8.0, p0: P(0.1, 1.2, -22.2), p1: P(0, 0.95, -23.3), l0: P(0, 0.15, -25), l1: P(0, 0.1, -25),
+    text: 'بس قبل ما الطين ينشف، إيد نزلت في الماية.<br>ومحدش قال الاسم اللي كان معاها.', voice: 2,
+    tick(k) {
+      hand.visible = true;
+      hand.position.y = -1.3 + Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5) * 1.55;
+      if (k > 0.62) hand.position.y = 0.25 - (k - 0.62) * 4.2;
+      if (k > 0.05 && !this._w) { this._w = true; audio.drip(0.9); }
+    },
+  },
+  { dur: 3.0, p0: P(0, 1.1, -22.6), p1: P(0, 1.6, -21.5), l0: P(0, 0.1, -25), l1: P(0, 1.0, -25), text: 'وبعدها، الحارة كبرت. وكل جيل فيها دفع اسم.', voice: 3 },
+];
+function playIntro() {
+  rubble.visible = false; rubble.position.y = 1.4;
+  hand.visible = false; hand.position.y = -1.3;
+  lamps.forEach(l => { l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.05; });
+  scene.fog.density = 0.075;
+  playCine(introShots, () => {
+    scene.fog.density = 0.032;
+    lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
+    rubble.visible = false; hand.visible = false;
+    toast('حارة البئر. البيت اللي وراك بيتك.', 3600);
+  });
+}
+
+/* ---------------- the ending: two choices ---------------- */
+const elChoice = document.getElementById('choice');
+function openChoice() {
+  wellDone = true;
+  paused = true;
+  audio.whisper(0); audio.thump(34, 0.45, 3.2);
+  playVoice(4);
+  elChoice.classList.remove('hide');
+}
+function playEnding(kind) {
+  elChoice.classList.add('hide');
+  stopVoice();
+  const shots = [
+    { dur: 5.0, p0: P(0, 1.7, -22.4), p1: P(0, 4.5, -26.5), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25), text: kind === 'say' ? 'قلت اسمها في الحارة.' : 'قلت اسمك.' },
+    { dur: 4.0, p0: P(0, 5.2, -27), p1: P(0, 6.2, -31), l0: P(0, 0.2, -25), l1: P(0, 0.2, -25), text: '' },
+  ];
+  lamps.forEach((l, i) => setTimeout(() => { l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.02; }, i * 420));
+  playCine(shots, () => {
+    showEnd(kind === 'say' ? 'سُهى' : 'الاسم اللي تحت',
+      kind === 'say'
+        ? 'الماية سكتت.\nالباب اللي كان بيخبط مبقاش بيخبط.\nهدى مش راجعة. بس البنت اللي في البير ارتاحت.'
+        : 'الصبح لقوا هدى واقفة على باب البيت.\nومحدش في الحارة سأل مين اللي بقى تحت.\nالاسم بقى على لسانهم، وبعد شوية نسوه.');
+    setTimeout(() => el.endScreen.classList.add('hide'), 11000);
+  });
+}
+document.getElementById('sayName').addEventListener('click', () => playEnding('say'));
+document.getElementById('payName').addEventListener('click', () => playEnding('pay'));
+
+/* ---------------- audio (no music) ---------------- */
+const audio = {
+  ctx: null, master: null, muted: false,
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.9;
+    this.master.connect(this.ctx.destination);
+    const len = 3 * this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.4; }
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 250; lp.Q.value = 0.7;
+    const g = this.ctx.createGain(); g.gain.value = 0.24;
+    src.connect(lp); lp.connect(g); g.connect(this.master); src.start();
+  },
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  burst({ dur = 0.5, type = 'bandpass', freq = 800, q = 1.2, gain = 0.2, pan = 0, sweepTo = null }) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = this.ctx.createBufferSource(); s.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(Math.max(40, sweepTo), t0 + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.04, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (p) { p.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(f); f.connect(g); g.connect(p); p.connect(this.master); }
+    else { s.connect(f); f.connect(g); g.connect(this.master); }
+    s.start(t0); s.stop(t0 + dur + 0.02);
+  },
+  thump(freq = 55, gain = 0.3, dur = 0.28) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(freq, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.55), t0 + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+  creak(pan = 0, sc = 1) {
+    this.burst({ dur: 1.2 * sc, type: 'bandpass', freq: 480, q: 3.4, gain: 0.15 * sc, pan, sweepTo: 1500 });
+    this.thump(72, 0.1, 0.5);
+  },
+  knock(gain = 1) {
+    this.thump(90, 0.22 * gain, 0.16);
+    setTimeout(() => this.thump(84, 0.16 * gain, 0.14), 170);
+    setTimeout(() => this.thump(88, 0.12 * gain, 0.12), 330);
+  },
+  step() { this.burst({ dur: 0.14, type: 'lowpass', freq: 380, q: 0.7, gain: 0.055, pan: (Math.random() - 0.5) * 0.4 }); },
+  page() { this.burst({ dur: 0.3, type: 'highpass', freq: 2200, q: 0.6, gain: 0.06 }); },
+  drip(gain = 0.6) {
+    this.thump(1100, 0.03 * gain, 0.09);
+    setTimeout(() => this.burst({ dur: 0.5, type: 'bandpass', freq: 1400, q: 6, gain: 0.05 * gain, sweepTo: 700 }), 90);
+  },
+  whisper(pan = 0) { this.burst({ dur: 2.2, type: 'bandpass', freq: 900, q: 1.1, gain: 0.05, pan, sweepTo: 400 }); },
+};
+
+/* ---------------- ui ---------------- */
+const el = {
+  act: document.getElementById('act'),
+  prompt: document.getElementById('prompt'),
+  cross: document.getElementById('cross'),
+  hud: document.getElementById('hud'),
+  intro: document.getElementById('intro'),
+  noteScreen: document.getElementById('noteScreen'),
+  noteTitle: document.getElementById('noteTitle'),
+  noteBody: document.getElementById('noteBody'),
+  noteClose: document.getElementById('noteClose'),
+  bookScreen: document.getElementById('bookScreen'),
+  bookBody: document.getElementById('bookBody'),
+  bookClose: document.getElementById('bookClose'),
+  book: document.getElementById('book'),
+  endScreen: document.getElementById('endScreen'),
+  endTitle: document.getElementById('endTitle'),
+  endSub: document.getElementById('endSub'),
+  mute: document.getElementById('mute'),
+  toast: document.getElementById('toast'),
+  joyBase: document.getElementById('joyBase'),
+  joyKnob: document.getElementById('joyKnob'),
+  gear: document.getElementById('gear'),
+  settings: document.getElementById('settings'),
+  sens: document.getElementById('sens'),
+  sensVal: document.getElementById('sensVal'),
+  setClose: document.getElementById('setClose'),
+};
+
+let paused = false;
+let hasKey = false, hasTape = false, hasRecord = false, fullName = false, wellDone = false;
+const bookEntries = [];
+let readCount = 0;
+
+let lookSens = 1;
+try { const v = parseFloat(localStorage.getItem('street_sens')); if (v > 0) lookSens = v; } catch (e) {}
+function applySens() {
+  el.sens.value = String(lookSens);
+  el.sensVal.textContent = lookSens.toFixed(1) + '×';
+}
+el.sens.addEventListener('input', () => {
+  lookSens = parseFloat(el.sens.value);
+  applySens();
+  try { localStorage.setItem('street_sens', String(lookSens)); } catch (e) {}
+});
+el.gear.addEventListener('click', () => { applySens(); el.settings.classList.remove('hide'); paused = true; });
+el.setClose.addEventListener('click', () => { el.settings.classList.add('hide'); paused = false; });
+
+function toast(text, ms) {
+  el.toast.textContent = text;
+  el.toast.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.toast.classList.remove('on'), ms || 2600);
+}
+function showNote(title, text) {
+  el.noteTitle.textContent = title;
+  el.noteBody.textContent = text;
+  el.noteScreen.classList.remove('hide');
+  paused = true;
+}
+el.noteClose.addEventListener('click', () => { el.noteScreen.classList.add('hide'); paused = false; });
+el.bookClose.addEventListener('click', () => { el.bookScreen.classList.add('hide'); paused = false; });
+el.book.addEventListener('click', () => {
+  if (!bookEntries.length) { toast('الدفتر فاضي'); return; }
+  el.bookBody.textContent = '';
+  bookEntries.forEach(e => {
+    const t = document.createElement('div');
+    t.className = 'noteTitle'; t.textContent = e.title;
+    const b = document.createElement('div');
+    b.className = 'noteBody'; b.textContent = e.text;
+    b.style.marginBottom = '18px';
+    el.bookBody.appendChild(t); el.bookBody.appendChild(b);
+  });
+  el.bookScreen.classList.remove('hide');
+  paused = true;
+});
+function showEnd(title, sub) {
+  el.endTitle.textContent = title;
+  el.endSub.textContent = sub;
+  el.endScreen.classList.remove('hide');
+}
+
+function checkProgress() {
+  if (fullName) return;
+  if (readCount === 2) { showGhost(player.pos.x + 2.2, player.pos.z - 12, 0.55); audio.whisper(-0.4); }
+  if (readCount === 4) { audio.knock(0.7); setTimeout(() => audio.knock(0.5), 1400); }
+  if (readCount === 5) { showGhost(player.pos.x - 3.0, player.pos.z - 7, 0.7); audio.whisper(0.5); }
+  if (readCount === 7) { showGhost(player.pos.x, player.pos.z - 4.5, 0.85); audio.thump(40, 0.3, 1.2); }
+}
+
+/* ---------------- lights ---------------- */
+scene.add(new THREE.AmbientLight(0x2b3a4d, 1.7));
+const moon = new THREE.DirectionalLight(0x6f8db5, 1.15);
+moon.position.set(-10, 16, -12);
+scene.add(moon);
+const bounce = new THREE.PointLight(0x6d8399, 3.2, 4.0, 1.8);
+scene.add(bounce);
+const strayLight = new THREE.PointLight(0xffb070, 14, 11, 1.5);
+strayLight.position.set(-1.4, 0.35, -9.5);
+scene.add(strayLight);
+
+/* ---------------- pickables ---------------- */
+const pickables = [];
+interactables.forEach(it => {
+  if (it.kind === 'door') {
+    it.pivot.traverse(n => { if (n.isMesh) { n.userData.ref = it; pickables.push(n); } });
+  } else if (it.mesh) {
+    it.mesh.userData.ref = it;
+    pickables.push(it.mesh);
+  }
+});
+
+function panOf(p) {
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const v = new THREE.Vector3().copy(p).sub(camera.position).normalize();
+  return Math.max(-1, Math.min(1, v.dot(right) * 1.4));
+}
+
+const ray = new THREE.Raycaster();
+let target = null;
+
+function updateTarget() {
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.far = 3.1;
+  const hits = ray.intersectObjects(pickables, false);
+  const h = hits.find(x => x.distance < 3.0);
+  const it = h ? h.object.userData.ref : null;
+  if (it !== target) {
+    target = it;
+    el.cross.classList.toggle('on', !!it);
+    el.act.classList.toggle('on', !!it);
+    el.prompt.classList.toggle('on', !!it);
+    if (it) {
+      if (it.kind === 'door') {
+        el.act.textContent = it.locked ? 'مقفول' : (it.open ? 'اقفل' : 'افتح');
+        el.prompt.textContent = it.locked ? 'الباب مقفول' : (it.open ? '' : 'باب');
+      } else {
+        el.act.textContent = 'اقرا';
+        el.prompt.textContent = 'ورقة';
+      }
+    }
+  }
+}
+
+/* ---------------- controls ---------------- */
+const look = { id: null, x: 0, y: 0 };
+const joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+const keys = {};
+const R_JOY = 48;
+const DEAD = 0.12;
+const BASE_LOOK = 0.0034;     // radians per pixel at 1.0x
+
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+const LEFT_ZONE = 0.44;       // share of the width that belongs to the thumbstick
+
+function startJoy(e) {
+  joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.dx = 0; joy.dy = 0;
+  el.joyBase.style.left = e.clientX + 'px';
+  el.joyBase.style.top = e.clientY + 'px';
+  el.joyBase.classList.add('on');
+  el.joyKnob.style.transform = 'translate(0px,0px)';
+}
+function startLook(e) {
+  look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY;
+}
+
+function onDown(e) {
+  if (e.target.closest('.screen') || e.target.id === 'gear' || e.target.id === 'book' || e.target.id === 'mute') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (joy.id === null && e.clientX < window.innerWidth * LEFT_ZONE) { startJoy(e); }
+  else if (look.id === null) { startLook(e); }
+  if (e.pointerType !== 'mouse') e.preventDefault();
+}
+function onMove(e) {
+  if (e.pointerId === joy.id) {
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
+    const len = Math.hypot(dx, dy);
+    if (len > R_JOY) { dx = dx / len * R_JOY; dy = dy / len * R_JOY; }
+    let nx = dx / R_JOY, ny = dy / R_JOY;
+    const m = Math.hypot(nx, ny);
+    if (m < DEAD) { nx = 0; ny = 0; } else {
+      const k = (m - DEAD) / (1 - DEAD) / m;
+      nx *= k; ny *= k;
+    }
+    joy.dx = nx; joy.dy = ny;
+    el.joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+    e.preventDefault();
+  } else if (e.pointerId === look.id) {
+    const dx = e.clientX - look.x, dy = e.clientY - look.y;
+    look.x = e.clientX; look.y = e.clientY;
+    player.yaw -= dx * BASE_LOOK * lookSens;
+    player.pitch = Math.max(-1.15, Math.min(1.05, player.pitch - dy * BASE_LOOK * 0.86 * lookSens));
+    e.preventDefault();
+  }
+}
+function onUp(e) {
+  if (e.pointerId === joy.id) { joy.id = null; joy.dx = joy.dy = 0; el.joyBase.classList.remove('on'); }
+  if (e.pointerId === look.id) look.id = null;
+}
+window.addEventListener('pointerdown', onDown, { passive: false });
+window.addEventListener('pointermove', onMove, { passive: false });
+window.addEventListener('pointerup', onUp);
+window.addEventListener('pointercancel', onUp);
+
+/* the action button is a tap, never a drag: if the thumb slides, it becomes a look */
+const actBtn = el.act;
+let actPress = null;
+actBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  actPress = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+  try { actBtn.setPointerCapture(e.pointerId); } catch (err) {}
+  actBtn.classList.add('press');
+}, { passive: false });
+actBtn.addEventListener('pointermove', (e) => {
+  if (!actPress || e.pointerId !== actPress.id) return;
+  const d = Math.hypot(e.clientX - actPress.x, e.clientY - actPress.y);
+  if (!actPress.moved && d > 14) {
+    actPress.moved = true;
+    actBtn.classList.remove('press');
+    startLook({ pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY });
+  }
+  if (actPress.moved && look.id === e.pointerId) {
+    player.yaw -= (e.clientX - look.x) * BASE_LOOK * lookSens;
+    player.pitch = Math.max(-1.15, Math.min(1.05, player.pitch - (e.clientY - look.y) * BASE_LOOK * 0.86 * lookSens));
+    look.x = e.clientX; look.y = e.clientY;
+  }
+  e.preventDefault();
+}, { passive: false });
+function endAct(e, fire) {
+  if (!actPress || e.pointerId !== actPress.id) return;
+  const quick = performance.now() - actPress.t < 420;
+  const wasDrag = actPress.moved;
+  actBtn.classList.remove('press');
+  actPress = null;
+  if (fire && !wasDrag && quick) doAction();
+  if (wasDrag && look.id === e.pointerId) look.id = null;
+  try { actBtn.releasePointerCapture(e.pointerId); } catch (err) {}
+}
+actBtn.addEventListener('pointerup', (e) => { e.preventDefault(); endAct(e, true); }, { passive: false });
+actBtn.addEventListener('pointercancel', (e) => endAct(e, false));
+actBtn.addEventListener('lostpointercapture', (e) => { if (actPress && e.pointerId === actPress.id) endAct(e, false); });
+
+function doAction() {
+  if (!target) return;
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  if (target.kind === 'door') toggleDoor(target);
+  else readNote(target);
+  updateTarget();
+}
+
+/* ---------------- collision ---------------- */
+const RAD = 0.3;
+function resolve(p) {
+  for (const b of colliders) {
+    const x0 = b.x0 - RAD, x1 = b.x1 + RAD, z0 = b.z0 - RAD, z1 = b.z1 + RAD;
+    if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+      const dl = p.x - x0, dr = x1 - p.x, db = p.z - z0, df = z1 - p.z;
+      const m = Math.min(dl, dr, db, df);
+      if (m === dl) p.x = x0; else if (m === dr) p.x = x1;
+      else if (m === db) p.z = z0; else p.z = z1;
+    }
+  }
+  p.x = Math.max(-12.6, Math.min(12.6, p.x));
+  p.z = Math.max(-36.2, Math.min(31.2, p.z));
+}
+collider(3.1, 6.6, 23.9, 32);
+collider(-6.6, -3.1, 23.9, 32);
+
+/* ---------------- loop ---------------- */
+const clock = new THREE.Clock();
+let stepAccum = 0, ambientTimer = 14;
+let noise = 0, noiseCool = 6, worseT = 0, worseStep = 0, heartT = 3;
+
+/* the city gets worse when you wander without learning anything */
+function cityWorse() {
+  worseStep++;
+  scene.fog.density = Math.min(0.075, scene.fog.density + 0.007);
+  const alive = lamps.filter(l => l.light.intensity > 0.05);
+  if (alive.length > 1) {
+    const l = alive[Math.floor(Math.random() * alive.length)];
+    l.light.intensity = 0.02;
+    l.headMat.emissiveIntensity = 0.02;
+    audio.knock(0.7);
+  } else {
+    showGhost(player.pos.x + (Math.random() - 0.5) * 6, player.pos.z - 8, 0.7);
+  }
+  if (worseStep === 3) audio.whisper(0.3);
+  if (worseStep >= 5) { showGhost(player.pos.x, player.pos.z - 6, 0.85); audio.thump(36, 0.35, 2); }
+  toast(worseStep === 1 ? 'الشارع بقى أضلم' : (worseStep === 2 ? 'في حاجة قربت' : 'مفيش حاجة بتستنى'), 2600);
+}
+
+/* loud movement pulls it toward you */
+function reactToNoise() {
+  const ang = player.yaw + Math.PI + (Math.random() - 0.5) * 0.8;
+  const dist = 5 + Math.random() * 3;
+  showGhost(player.pos.x + Math.sin(ang) * dist, player.pos.z - Math.cos(ang) * dist, 0.75);
+  audio.knock(0.6);
+  const alive = lamps.filter(l => l.light.intensity > 0.05);
+  if (alive.length > 2 && Math.random() < 0.5) {
+    const l = alive[Math.floor(Math.random() * alive.length)];
+    l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.02;
+  }
+}
+
+function update(dt, dtT) {
+  let mx = joy.dx, mz = -joy.dy;
+  if (keys['w'] || keys['arrowup']) mz += 1;
+  if (keys['s'] || keys['arrowdown']) mz -= 1;
+  if (keys['a'] || keys['arrowleft']) mx -= 1;
+  if (keys['d'] || keys['arrowright']) mx += 1;
+  const mag = Math.hypot(mx, mz);
+  const running = mag > 0.86;
+  if (!paused && mag > 0.08) {
+    const s = Math.min(1, mag);
+    player.speed = running ? 3.2 : 1.9;
+    noise = Math.min(1, noise + (running ? 0.5 : 0.16) * dtT);
+    if (running) stepAccum += dt * 0.55;
+    const nx = mx / mag * s, nz = mz / mag * s;
+    const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const rgt = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+    const v = fwd.multiplyScalar(nz).add(rgt.multiplyScalar(nx));
+    player.pos.x += v.x * player.speed * dt;
+    player.pos.z += v.z * player.speed * dt;
+    resolve(player.pos);
+    player.bob += dt * 8.5;
+    stepAccum += dt;
+    if (stepAccum > (running ? 0.34 : 0.5)) { stepAccum = 0; audio.step(); }
+  }
+  camera.position.set(player.pos.x, 1.62 + Math.sin(player.bob) * 0.012, player.pos.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  bounce.position.set(player.pos.x, 1.2, player.pos.z);
+
+  // doors swing
+  for (const d of doors) {
+    const goal = d.open ? 1 : 0;
+    d.t += (goal - d.t) * Math.min(1, dt * 5);
+    if (d.isHome) d.pivot.rotation.y = -1.5 * d.t;
+    else d.pivot.rotation.y = d.openAngle * d.t;
+  }
+
+  // lamps breathe badly
+  for (const l of lamps) {
+    if (l.light.intensity > 0.05) {
+      const f = 1 + (Math.random() - 0.5) * 0.06;
+      l.light.intensity = Math.max(0.02, l.base * f * (Math.random() < 0.004 ? 0.25 : 1));
+      l.headMat.emissiveIntensity = 1.4 * (l.light.intensity / l.base);
+    }
+  }
+  strayLight.intensity = 14 + Math.sin(performance.now() * 0.0013) * 2.2;
+
+  // the figure: it goes when you look at it
+  if (ghost.visible) {
+    const to = new THREE.Vector3().copy(ghost.position).sub(camera.position);
+    const dist = to.length();
+    const dir = to.normalize();
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (dir.dot(fwd) > 0.93) ghostState.seenTimer += dtT; else ghostState.seenTimer = Math.max(0, ghostState.seenTimer - dtT * 0.5);
+    if (ghostState.seenTimer > 0.85 || dist < 3.4) {
+      hideGhost();
+      audio.whisper(0.2);
+      scene.fog.density = Math.max(0.055, scene.fog.density - 0.02);
+    }
+    ghost.lookAt(camera.position.x, ghost.position.y, camera.position.z);
+  }
+
+  // noise dies down, but the street remembers it
+  if (mag <= 0.08) noise = Math.max(0, noise - 0.30 * dtT);
+  noiseCool -= dtT;
+  if (noise > 0.9 && noiseCool <= 0) { noiseCool = 14; noise = 0.35; reactToNoise(); }
+
+  // wandering with nothing learned makes it worse
+  worseT += dtT;
+  if (worseT > 55) { worseT = 0; cityWorse(); }
+
+  heartT -= dtT;
+  if (heartT <= 0 && !audio.muted) {
+    heartT = 3.4 - noise * 1.6 - Math.min(1.2, worseStep * 0.2);
+    if (noise > 0.35 || worseStep > 0) audio.thump(42, 0.05 + noise * 0.10, 0.3);
+  }
+
+  // small sounds that come from behind
+  ambientTimer -= dtT;
+  if (ambientTimer <= 0) {
+    ambientTimer = 16 + Math.random() * 26;
+    const r = Math.random();
+    if (r < 0.35) { audio.step(); setTimeout(() => audio.step(), 460); }
+    else if (r < 0.6) audio.knock(0.35);
+    else if (r < 0.8) audio.whisper((Math.random() - 0.5) * 1.6);
+    else audio.thump(38, 0.18, 1.6);
+  }
+
+  // standing at the well with the name in his head
+  if (fullName && !wellDone && !paused) {
+    const dx = player.pos.x - WELL.x, dz = player.pos.z - WELL.z;
+    if (dx * dx + dz * dz < 12) { openChoice(); }
+  }
+  updateTarget();
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const raw = clock.getDelta();
+  update(Math.min(0.05, raw), Math.min(0.5, raw));
+  renderer.render(scene, camera);
+}
+
+/* ---------------- camera fit (landscape first) ---------------- */
+const HFOV = 92;
+function fitCamera() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  const vFov = 2 * Math.atan(Math.tan(HFOV * Math.PI / 360) / camera.aspect) * 180 / Math.PI;
+  camera.fov = Math.max(42, Math.min(84, vFov));
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  document.body.classList.toggle('portrait', h > w * 1.02);
+}
+window.addEventListener('resize', fitCamera);
+window.addEventListener('orientationchange', () => setTimeout(fitCamera, 260));
+
+/* ---------------- start ---------------- */
+document.getElementById('startBtn').addEventListener('click', () => {
+  el.intro.classList.add('hide');
+  el.hud.classList.remove('hidden');
+  audio.init(); audio.resume();
+  toast('الشارع. البيوت اللي قدامك.', 3200);
+});
+el.mute.addEventListener('click', () => {
+  audio.muted = !audio.muted;
+  if (audio.master) audio.master.gain.value = audio.muted ? 0 : 0.9;
+  if (audio.muted) stopVoice();
+  el.mute.textContent = audio.muted ? '✕' : '♪';
+});
+
+fitCamera();
+frame();
+
+/* ---------------- debug hooks (for visual checks) ---------------- */
+window.__dbg = {
+  player, camera, houses, notes, doors, scene,
+  go(x, z, yaw, pitch) { player.pos.x = x; player.pos.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; },
+  readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hide'); paused = false; },
+  readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
+  ghostAt(x, z) { showGhost(x, z, 0.9); },
+  ending() { triggerEnding(); },
+  openHouse(id) { const d = doors.find(d => d.house && d.house.id === id); if (d && !d.open) toggleDoor(d); },
+  get target() { return target; },
+  rayTest() {
+    const r = new THREE.Raycaster();
+    r.setFromCamera(new THREE.Vector2(0, 0), camera);
+    r.far = 6;
+    return r.intersectObjects(pickables, false).slice(0, 6).map(h => ({
+      d: +h.distance.toFixed(2),
+      kind: h.object.userData.ref ? h.object.userData.ref.kind : 'none',
+      id: h.object.userData.ref && h.object.userData.ref.house ? h.object.userData.ref.house.id : (h.object.userData.ref && h.object.userData.ref.data ? h.object.userData.ref.data.id : '?'),
+    }));
+  },
+  pickCount: () => pickables.length,
+};
