@@ -240,6 +240,7 @@ const M = {
   wood: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.85 }),
   woodOld: new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.9 }),
   metal: new THREE.MeshStandardMaterial({ color: 0x4a4a46, roughness: 0.45, metalness: 0.7 }),
+  metalDark: new THREE.MeshStandardMaterial({ color: 0x2a2a26, roughness: 0.6, metalness: 0.5 }),
   black: new THREE.MeshStandardMaterial({ color: 0x040404, roughness: 1 }),
   cloth: new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 1 }),
   paper: new THREE.MeshStandardMaterial({ color: 0xc4bdab, roughness: 0.95, emissive: 0x2a2210, emissiveIntensity: 1.1 }),
@@ -932,6 +933,217 @@ const h14 = buildHouse({ id: 'h14', num: '١٤', side: 'L', z: -14, mat: M.wallB
   world.add(pin);
   interactables.push({ kind: 'note', mesh: pin, houseId: H.id, data: { id: 'story14', title: 'ورقة على الباب', text: 'متخبطش.\nالباب ده مش هيفتح. اللي جرب قبلك سمع نفس الخبط اللي انت سمعته.\nبس هو سمع كمان صوت ماية.' } });
 }
+
+
+/* ---------------- interiors: the three houses that matter ---------------- */
+function interiorDetail() {
+  /* --- shared textures --- */
+  const rugTex = makeTex(256, (g, s) => {
+    g.fillStyle = '#4a2a22'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#7d5a3a'; g.lineWidth = 3;
+    for (let i = 0; i < 5; i++) { g.strokeRect(18 + i * 6, 18 + i * 6, s - 36 - i * 12, s - 36 - i * 12); }
+    g.fillStyle = '#2b1a14';
+    for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 6, 3);
+    blotches(g, s, 10, '20,14,10', 30, 0.5);
+    grain(g, s, 2400, 0.12);
+  }, 1, 1);
+  const rugMat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 });
+  const clockTex = makeTex(128, (g, s) => {
+    g.fillStyle = '#c9c1ac'; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 3, 0, 7); g.fill();
+    g.strokeStyle = '#241f18'; g.lineWidth = 4; g.stroke();
+    g.strokeStyle = '#1a1610'; g.lineWidth = 3;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      g.beginPath(); g.moveTo(s / 2 + Math.cos(a) * (s * 0.36), s / 2 + Math.sin(a) * (s * 0.36));
+      g.lineTo(s / 2 + Math.cos(a) * (s * 0.44), s / 2 + Math.sin(a) * (s * 0.44)); g.stroke();
+    }
+    // stopped at ten past three, in every house
+    g.lineWidth = 5; g.beginPath(); g.moveTo(s / 2, s / 2); g.lineTo(s / 2 + s * 0.05, s / 2 - s * 0.28); g.stroke();
+    g.lineWidth = 3.5; g.beginPath(); g.moveTo(s / 2, s / 2); g.lineTo(s / 2 + s * 0.3, s / 2 + s * 0.06); g.stroke();
+    grain(g, s, 1200, 0.3);
+  }, 1, 1);
+  const mirrorTex = makeTex(128, (g, s) => {
+    const grd = g.createLinearGradient(0, 0, s, s);
+    grd.addColorStop(0, '#20262a'); grd.addColorStop(0.5, '#3a4038'); grd.addColorStop(1, '#12161a');
+    g.fillStyle = grd; g.fillRect(0, 0, s, s);
+    // the room in the glass, and someone standing in it
+    g.fillStyle = 'rgba(8,10,10,.75)';
+    g.fillRect(0, s * 0.62, s, s * 0.38);
+    g.fillStyle = 'rgba(6,8,8,.85)';
+    g.beginPath(); g.arc(s * 0.62, s * 0.34, s * 0.075, 0, 7); g.fill();
+    g.fillRect(s * 0.56, s * 0.4, s * 0.12, s * 0.34);
+    blotches(g, s, 12, '70,80,80', 22, 0.25);
+  }, 1, 1);
+  const mirrorMat = new THREE.MeshStandardMaterial({ map: mirrorTex, roughness: 0.25, metalness: 0.5 });
+  const bookMat = new THREE.MeshStandardMaterial({ color: 0x5a2a22, roughness: 0.9 });
+  const bookMat2 = new THREE.MeshStandardMaterial({ color: 0x243a2e, roughness: 0.9 });
+
+  const rug = (g, x, z, w, d, ry) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), rugMat);
+    m.rotation.x = -Math.PI / 2; m.rotation.z = ry || 0;
+    m.position.set(x, 0.012, z);
+    g.add(m);
+  };
+  const wardrobe = (g, x, z, ry, h2) => {
+    const w2 = new THREE.Group(); w2.position.set(x, 0, z); w2.rotation.y = ry || 0;
+    w2.add(box(1.0, h2 || 1.95, 0.55, M.wood, 0, (h2 || 1.95) / 2, 0));
+    w2.add(box(0.47, (h2 || 1.95) - 0.12, 0.03, M.woodOld, -0.25, (h2 || 1.95) / 2, 0.29));
+    const d2 = box(0.47, (h2 || 1.95) - 0.12, 0.03, M.woodOld, 0.26, (h2 || 1.95) / 2, 0.34);
+    d2.rotation.y = 0.5; w2.add(d2);
+    g.add(w2);
+    collider(x - 0.55, x + 0.55, z - 0.35, z + 0.35);
+  };
+  const clock = (g, x, y, z, ry) => {
+    const c = new THREE.Mesh(new THREE.CircleGeometry(0.17, 20), new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.8 }));
+    c.position.set(x, y, z); c.rotation.y = ry;
+    g.add(c);
+  };
+  const mirror = (g, x, y, z, ry) => {
+    g.add(box(0.5, 0.72, 0.03, M.wood, x, y, z));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.64), mirrorMat);
+    m.position.set(x + Math.sin(ry) * 0.02, y, z + Math.cos(ry) * 0.02);
+    m.rotation.y = ry;
+    g.add(m);
+  };
+  const bulbOnWire = (g, x, z, len, warm) => {
+    g.add(box(0.012, len, 0.012, M.black, x, 2.9 - len / 2, z, false));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe0b0, emissive: warm ? 0xffb060 : 0xffd8a0, emissiveIntensity: 1.5 }));
+    b.position.set(x, 2.9 - len, z);
+    g.add(b);
+    const l = new THREE.PointLight(warm ? 0xffb066 : 0xffd0a0, 7, 7, 1.7);
+    l.position.set(x, 2.9 - len, z);
+    g.add(l);
+  };
+  const shoes = (g, x, z, ry) => {
+    for (const o of [-0.09, 0.09]) {
+      const sh = box(0.1, 0.07, 0.26, new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 1 }), x + Math.cos(ry) * o, 0.035, z + Math.sin(ry) * o, false);
+      sh.rotation.y = ry; g.add(sh);
+    }
+  };
+  const books = (g, x, y, z, n, ry) => {
+    for (let i = 0; i < n; i++) {
+      const b = box(0.04, 0.22 + Math.random() * 0.06, 0.16, i % 2 ? bookMat : bookMat2, x + Math.cos(ry) * (i * 0.045), y + 0.11, z + Math.sin(ry) * (i * 0.045));
+      b.rotation.y = ry; g.add(b);
+    }
+  };
+  const glass = (g, x, y, z) => {
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.026, 0.09, 8, 1, true), new THREE.MeshStandardMaterial({ color: 0x8a7a52, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    gl.position.set(x, y + 0.045, z); g.add(gl);
+  };
+
+  /* ===== بيت ١٢ — أم سعاد: she sits and listens ===== */
+  {
+    const H = h12, ix = (H.xFront + H.xBack) / 2, iz = H.z;
+    rug(H.group, ix, iz + 0.4, 2.4, 2.0, 0.1);
+    // a sofa against the back wall, sagging in the middle
+    const sofa = new THREE.Group(); sofa.position.set(H.xBack + 0.55, 0, iz + 1.4); sofa.rotation.y = Math.PI / 2;
+    sofa.add(box(1.7, 0.34, 0.75, new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 1 }), 0, 0.17, 0));
+    sofa.add(box(1.7, 0.55, 0.16, new THREE.MeshStandardMaterial({ color: 0x332a22, roughness: 1 }), 0, 0.55, -0.3));
+    for (const ox of [-0.45, 0.45]) sofa.add(box(0.5, 0.12, 0.5, new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 }), ox, 0.38, 0.05));
+    H.group.add(sofa);
+    collider(H.xBack + 0.2, H.xBack + 0.95, iz + 0.5, iz + 2.3);
+    clock(H.group, H.xBack + 0.16, 1.9, iz - 1.6, Math.PI / 2);
+    // her chair, turned to face the back wall, where she listens at night
+    propChair(H.group, ix - 0.4, iz - 2.0, 0, 1.0);
+    // tea and the tapes she plays over and over
+    glass(H.group, ix + 1.1, 0.86, iz - 1.5);
+    glass(H.group, ix + 1.3, 0.86, iz - 1.7);
+    for (let i = 0; i < 5; i++) {
+      const t = box(0.1, 0.02, 0.065, new THREE.MeshStandardMaterial({ color: 0x141412, roughness: 0.7 }), ix + 0.75 + (i % 2) * 0.12, 0.87, iz - 1.9 + Math.floor(i / 2) * 0.09, false);
+      t.rotation.y = Math.random() * 0.4; H.group.add(t);
+    }
+    // the photo of a girl nobody will name
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.32), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true }));
+    ph.position.set(H.xBack + 0.17, 1.55, iz + 0.2); ph.rotation.y = Math.PI / 2;
+    H.group.add(ph);
+    bulbOnWire(H.group, ix - 0.9, iz + 0.9, 0.55, true);
+    // the door she will not lock, and the chair wedged under the handle
+    H.group.add(box(0.06, 0.06, 0.7, M.woodOld, H.xFront - 0.35, 1.0, H.z + 0.1, false));
+  }
+
+  /* ===== بيت ٧ — الحاج سليمان: the record of names ===== */
+  {
+    const H = h7, ix = (H.xFront + H.xBack) / 2, iz = H.z;
+    rug(H.group, ix, iz - 0.6, 2.2, 1.8, 0);
+    // ledgers on the shelf
+    for (let i = 0; i < 9; i++) books(H.group, H.xBack - 0.3, 0.62 + (i % 3) * 0.45, iz - 1.9 + i * 0.06, 5, Math.PI / 2);
+    // a filing cabinet, one drawer out
+    const cab = box(0.5, 1.1, 0.7, new THREE.MeshStandardMaterial({ color: 0x2c302c, roughness: 0.7, metalness: 0.3 }), H.xBack - 0.4, 0.55, iz + 1.9);
+    H.group.add(cab);
+    H.group.add(box(0.44, 0.16, 0.5, M.metal, H.xBack - 0.72, 0.86, iz + 1.9, false));
+    collider(H.xBack - 0.8, H.xBack - 0.1, iz + 1.5, iz + 2.3);
+    // the wall of everyone who went before, small and unframed
+    for (let i = 0; i < 7; i++) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.16), new THREE.MeshStandardMaterial({ map: figureTex, roughness: 0.9, transparent: true }));
+      p.position.set(H.xBack - 0.17, 1.35 + (i % 3) * 0.26, iz - 0.9 + Math.floor(i / 3) * 0.3 + (i % 2) * 0.1);
+      p.rotation.y = -Math.PI / 2;
+      p.rotation.z = (Math.random() - 0.5) * 0.12;
+      H.group.add(p);
+    }
+    clock(H.group, H.xBack - 0.16, 2.0, iz + 0.6, -Math.PI / 2);
+    bulbOnWire(H.group, ix + 0.5, iz + 0.2, 0.7, false);
+    shoes(H.group, H.xFront - 0.6, iz - 0.5, Math.PI / 2);
+  }
+
+  /* ===== بيته — أوضة هدى ===== */
+  {
+    const g = world;
+    wardrobe(g, -1.95, 26.2, Math.PI / 2, 1.9);
+    rug(g, 0.1, 27.6, 1.9, 2.4, 0);
+    mirror(g, 2.05, 1.45, 27.2, -Math.PI / 2);
+    shoes(g, 0.55, 24.7, 0.4);
+    books(g, 1.1, 0.75, 29.2, 4, 0);
+    // her school bag, still by the bed
+    g.add(box(0.3, 0.34, 0.14, new THREE.MeshStandardMaterial({ color: 0x2b3a4a, roughness: 1 }), -0.55, 0.17, 29.1));
+  }
+
+  /* ===== the other houses: something small in each ===== */
+  {
+    const H5 = h5, i5 = (H5.xFront + H5.xBack) / 2;
+    bulbOnWire(H5.group, i5, H5.z + 1.6, 0.9, false);
+    shoes(H5.group, H5.xFront - 0.5, H5.z - 1.6, 0);
+    const H3 = h3, i3 = (H3.xFront + H3.xBack) / 2;
+    rug(H3.group, i3, H3.z + 0.3, 1.6, 1.4, 0.2);
+    glass(H3.group, i3 - 0.3, 0.7, H3.z - 1.2);
+    clock(H3.group, H3.xBack + 0.16, 1.7, H3.z + 0.8, -Math.PI / 2);
+  }
+}
+interiorDetail();
+
+/* every bare point light gets a fixture, so no light floats in the dark */
+function dressLights() {
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffe2b8, emissive: 0xffb877, emissiveIntensity: 1.6 });
+  const shadeMat = new THREE.MeshStandardMaterial({ color: 0x1b1b16, roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
+  const seen = new Set();
+  for (const id of Object.keys(houses)) {
+    const H = houses[id];
+    const lights = [];
+    H.group.traverse(o => { if (o.isPointLight) lights.push(o); });
+    for (const L of lights) {
+      const key = `${L.position.x.toFixed(2)},${L.position.y.toFixed(2)},${L.position.z.toFixed(2)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // is there already something solid within a hand's width of it?
+      let dressed = false;
+      H.group.traverse(o => {
+        if (dressed || !o.isMesh || o.isPointLight) return;
+        const dx = o.position.x - L.position.x, dy = o.position.y - L.position.y, dz = o.position.z - L.position.z;
+        if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.3 && Math.abs(dz) < 0.25) dressed = true;
+      });
+      if (dressed) continue;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), bulbMat);
+      bulb.position.copy(L.position);
+      H.group.add(bulb);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.12, 10, 1, true), shadeMat);
+      shade.position.set(L.position.x, L.position.y + 0.1, L.position.z);
+      H.group.add(shade);
+      // and a wire up to the ceiling
+      const up = Math.max(0.1, H.h - L.position.y - 0.05);
+      H.group.add(box(0.012, up, 0.012, M.black, L.position.x, L.position.y + up / 2 + 0.05, L.position.z, false));
+    }
+  }
+}
+dressLights();
 
 alleyDetail();
 
