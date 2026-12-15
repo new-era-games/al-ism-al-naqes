@@ -362,6 +362,14 @@
   <p class="sub" id="endSub"></p>
 </div>
 
+<script>
+  /* keep a copy of the last good build so it opens with no network at all */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+</script>
 <script type="module" src="./city.js" onerror="window.__bootFail && window.__bootFail('script')"></script>
 <script>
   window.__booted = false;
