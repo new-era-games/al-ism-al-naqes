@@ -429,7 +429,7 @@ function addDoor(house, opts = {}) {
 
   const door = {
     kind: 'door', house, pivot, open: !!opts.open, t: opts.open ? 1 : 0, col,
-    locked: !!opts.locked, label: opts.locked ? 'الباب مقفول' : 'افتح',
+    locked: !!opts.locked, needsKey: !!opts.needsKey, label: opts.locked ? 'الباب مقفول' : 'افتح',
     openAngle: sgn * 1.5,
   };
   interactables.push(door);
@@ -525,10 +525,12 @@ function addNote(house, x, y, z, ry, data) {
 }
 function readNote(n) {
   const d = n.data;
+  const seenBefore = !!d.read;
   if (d.id === 'key') hasKey = true;
   if (d.id === 'tape') hasTape = true;
   if (d.id === 'record') hasRecord = true;
-  if (d.variant && hasTape && hasRecord) { fullName = true; }
+  // you have to have looked at them once before, then come back knowing more
+  if (d.variant && hasTape && hasRecord && seenBefore) { fullName = true; }
   if (!n.data.read) {
     n.data.read = true;
     readCount++;
@@ -1594,10 +1596,10 @@ function openChoice() {
   paused = true;
   audio.whisper(0); audio.thump(34, 0.45, 3.2);
   playVoice(4);
-  elChoice.classList.remove('hide');
+  elChoice.classList.remove('hidden');
 }
 function playEnding(kind) {
-  elChoice.classList.add('hide');
+  elChoice.classList.add('hidden');
   stopVoice();
   const shots = [
     { dur: 5.0, p0: P(0, 1.7, -22.4), p1: P(0, 4.5, -26.5), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25), text: kind === 'say' ? 'قلت اسمها في الحارة.' : 'قلت اسمك.' },
@@ -1609,7 +1611,7 @@ function playEnding(kind) {
       kind === 'say'
         ? 'الماية سكتت.\nالباب اللي كان بيخبط مبقاش بيخبط.\nهدى مش راجعة. بس البنت اللي في البير ارتاحت.'
         : 'الصبح لقوا هدى واقفة على باب البيت.\nومحدش في الحارة سأل مين اللي بقى تحت.\nالاسم بقى على لسانهم، وبعد شوية نسوه.');
-    setTimeout(() => el.endScreen.classList.add('hide'), 11000);
+    setTimeout(() => el.endScreen.classList.add('hidden'), 11000);
   });
 }
 document.getElementById('sayName').addEventListener('click', () => playEnding('say'));
@@ -1800,8 +1802,8 @@ el.sens.addEventListener('input', () => {
   applySens();
   try { localStorage.setItem('street_sens', String(lookSens)); } catch (e) {}
 });
-el.gear.addEventListener('click', () => { applySens(); el.settings.classList.remove('hide'); paused = true; });
-el.setClose.addEventListener('click', () => { el.settings.classList.add('hide'); paused = false; });
+el.gear.addEventListener('click', () => { applySens(); el.settings.classList.remove('hidden'); paused = true; });
+el.setClose.addEventListener('click', () => { el.settings.classList.add('hidden'); paused = false; });
 
 function toast(text, ms) {
   el.toast.textContent = text;
@@ -1812,11 +1814,11 @@ function toast(text, ms) {
 function showNote(title, text) {
   el.noteTitle.textContent = title;
   el.noteBody.textContent = text;
-  el.noteScreen.classList.remove('hide');
+  el.noteScreen.classList.remove('hidden');
   paused = true;
 }
-el.noteClose.addEventListener('click', () => { el.noteScreen.classList.add('hide'); paused = false; });
-el.bookClose.addEventListener('click', () => { el.bookScreen.classList.add('hide'); paused = false; });
+el.noteClose.addEventListener('click', () => { el.noteScreen.classList.add('hidden'); paused = false; });
+el.bookClose.addEventListener('click', () => { el.bookScreen.classList.add('hidden'); paused = false; });
 el.book.addEventListener('click', () => {
   if (!bookEntries.length) { toast('الدفتر فارغ'); return; }
   el.bookBody.textContent = '';
@@ -1828,13 +1830,13 @@ el.book.addEventListener('click', () => {
     b.style.marginBottom = '18px';
     el.bookBody.appendChild(t); el.bookBody.appendChild(b);
   });
-  el.bookScreen.classList.remove('hide');
+  el.bookScreen.classList.remove('hidden');
   paused = true;
 });
 function showEnd(title, sub) {
   el.endTitle.textContent = title;
   el.endSub.textContent = sub;
-  el.endScreen.classList.remove('hide');
+  el.endScreen.classList.remove('hidden');
 }
 
 function checkProgress() {
@@ -2109,6 +2111,12 @@ function update(dt, dtT) {
   }
   // the closer to the well, the clearer the water under the tiles; indoors it is muffled
   const room = currentRoom();
+  for (const id in houses) {
+    const HH = houses[id];
+    const dd = Math.hypot(player.pos.x - (HH.xFront + HH.xBack) / 2, player.pos.z - HH.z);
+    const near2 = dd < 13;
+    if (HH.group.visible !== near2) HH.group.visible = near2;
+  }
   if (audio.water.node) {
     const dw = Math.hypot(player.pos.x - WELL.x, player.pos.z - WELL.z);
     const near = Math.max(0, 1 - dw / 26);
@@ -2241,8 +2249,22 @@ frame();
 window.__dbg = {
   player, camera, houses, notes, doors, scene, audio,
   go(x, z, yaw, pitch) { player.pos.x = x; player.pos.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; player.camYaw = player.yaw; player.camPitch = player.pitch; player.vel.x = 0; player.vel.z = 0; },
-  readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hide'); paused = false; },
-  readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
+  readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hidden'); paused = false; },
+  readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hidden'); paused = false; } },
+  read(id) {
+    const it = interactables.find(x => x.data && x.data.id === id);
+    if (!it) return { ok: false };
+    readNote(it);
+    const body = el.noteBody ? el.noteBody.textContent : '';
+    return { ok: true, title: it.data.title, body, flags: { hasKey, hasTape, hasRecord, fullName } };
+  },
+  closeScreens() { [el.noteScreen, el.bookScreen, el.settings, elChoice].forEach(x => x.classList.add('hidden')); paused = false; },
+  cineState: () => ({ active: cine.active, shot: cine.shot, endHidden: el.endScreen.classList.contains('hidden'), title: el.endTitle.textContent }),
+  doorsState: () => doors.map(d => ({ id: d.house ? d.house.id : null, locked: !!d.locked, open: !!d.open })),
+  perf() {
+    const r = renderer.info.render;
+    return { calls: r.calls, tris: r.triangles, geoms: renderer.info.memory.geometries, texs: renderer.info.memory.textures, lights: scene.children.filter(o => o.isLight).length };
+  },
   ghostAt(x, z) { showGhost(x, z, 0.9); },
   playIntro, openChoice, playEnding,
   skipCine() {
