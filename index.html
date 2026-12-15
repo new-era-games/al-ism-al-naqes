@@ -256,6 +256,17 @@
     animation:tilt 2.4s ease-in-out infinite;position:relative}
   #rotate .ico:after{content:"";position:absolute;left:50%;bottom:6px;width:14px;height:1.5px;margin-left:-7px;background:rgba(232,226,214,.4);border-radius:2px}
   @keyframes tilt{0%,40%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+  /* the choice at the well is read once, in the dark, on a phone */
+  #choice .noteTitle{font-size:19px}
+  #choice .noteBody{font-size:17.5px;line-height:1.95}
+  /* the ending card has to be readable on a phone held at arm's length */
+  #endScreen{padding:18px 26px}
+  #endScreen #endTitle{font-size:52px;line-height:1.2;margin:0 0 14px;color:#f0e8d6;letter-spacing:2px}
+  #endScreen .sub{font-size:17.5px;line-height:1.95;color:rgba(238,232,220,.92);max-width:560px;margin:0}
+  @media (max-height:430px){
+    #endScreen #endTitle{font-size:44px;margin-bottom:10px}
+    #endScreen .sub{font-size:16px;line-height:1.8}
+  }
   #rotate p{font-size:14px;margin:0;line-height:1.9;color:rgba(232,226,214,.62)}
   #rotate span{font-size:12px;color:rgba(232,226,214,.35)}
 </style>
