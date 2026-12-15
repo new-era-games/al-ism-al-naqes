@@ -228,12 +228,12 @@ const sandTex = makeTex(256, (g, s) => {
 }, 4, 2);
 
 const M = {
-  wallA: new THREE.MeshStandardMaterial({ map: wallA, bumpMap: wallA, bumpScale: 0.16, roughnessMap: wallA, roughness: 1.0, metalness: 0.0 }),
+  wallA: new THREE.MeshStandardMaterial({ map: wallA, bumpMap: wallA, bumpScale: 0.1, roughness: 1.0, metalness: 0.0 }),
   brick: new THREE.MeshStandardMaterial({ map: brickTex, bumpMap: brickTex, bumpScale: 0.12, roughness: 0.95 }),
   shutter: new THREE.MeshStandardMaterial({ map: shutterTex, bumpMap: shutterTex, bumpScale: 0.08, roughness: 0.72, metalness: 0.35 }),
   sand: new THREE.MeshStandardMaterial({ map: sandTex, transparent: true, roughness: 1, depthWrite: false }),
-  wallB: new THREE.MeshStandardMaterial({ map: wallB, bumpMap: wallB, bumpScale: 0.16, roughnessMap: wallB, roughness: 1.0 }),
-  wallC: new THREE.MeshStandardMaterial({ map: wallC, bumpMap: wallC, bumpScale: 0.16, roughnessMap: wallC, roughness: 1.0 }),
+  wallB: new THREE.MeshStandardMaterial({ map: wallB, bumpMap: wallB, bumpScale: 0.1, roughness: 1.0 }),
+  wallC: new THREE.MeshStandardMaterial({ map: wallC, bumpMap: wallC, bumpScale: 0.1, roughness: 1.0 }),
   street: new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.09, roughness: 0.92, color: 0x8f8b84 }),
   tile: new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.05, roughness: 0.62 }),
   concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.95, color: 0x6a655d }),
