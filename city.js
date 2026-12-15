@@ -307,6 +307,8 @@ const figureMat = new THREE.MeshBasicMaterial({ map: figureTex, transparent: tru
 
 /* ---------------- the street ---------------- */
 const ROAD_HALF = 1.95, WALK_EDGE = 2.55, FRONT = 2.6, STREET_Z0 = -36, STREET_Z1 = 32;
+// the town was not built along the well. It was built around it.
+const SQ = { x: 7.6, z0: -31.0, z1: -19.0 };
 // the one value that sets how dark the whole game is; lift it if he cannot see on his phone
 const AMBIENT_FLOOR = 2.6;
 
@@ -330,10 +332,10 @@ for (let i = 0; i < 14; i++) {
 const houses = {};
 
 function buildHouse(cfg) {
-  const { id, num, side, z, w = 7, d = 6, h = 2.9, mat = M.wallA, doorOpen = false, doorway = 1.25 } = cfg;
+  const { id, num, side, z, w = 7, d = 6, h = 2.9, mat = M.wallA, doorOpen = false, doorway = 1.25, front = FRONT } = cfg;
   const sgn = side === 'R' ? 1 : -1;
-  const xFront = sgn * FRONT;
-  const xBack = sgn * (FRONT + d);
+  const xFront = sgn * front;
+  const xBack = sgn * (front + d);
   const z0 = z - w / 2, z1 = z + w / 2;
   const g = new THREE.Group();
   world.add(g);
@@ -531,6 +533,7 @@ function readNote(n) {
   if (d.id === 'record') hasRecord = true;
   // you have to have looked at them once before, then come back knowing more
   if (d.variant && hasTape && hasRecord && seenBefore) { fullName = true; }
+  if (d.clip && !audio.muted) playHuda();
   if (!n.data.read) {
     n.data.read = true;
     readCount++;
@@ -548,9 +551,9 @@ function readNote(n) {
 
 /* ---------------- street lamps ---------------- */
 const lamps = [];
-[[-1, -28], [1, -16], [-1, -4], [1, 8], [-1, 20]].forEach(([side, z], i) => {
+[[-1, -28, -(SQ.x - 0.3)], [1, -16], [-1, -4], [1, 8], [-1, 20], [1, -23, SQ.x - 0.3]].forEach(([side, z, xo], i) => {
   const sgn = side;
-  const px = sgn * (FRONT - 0.3);
+  const px = xo !== undefined ? xo : sgn * (FRONT - 0.3);
   const g = new THREE.Group();
   g.position.set(px, 0, z);
   world.add(g);
@@ -882,7 +885,7 @@ const h14 = buildHouse({ id: 'h14', num: '١٤', side: 'L', z: -14, mat: M.wallB
   H.group.add(ll);
   addNote(H, ix + 1.2, 0.98, H.z - 1.6, 0, {
     id: 'tape', key: true, title: 'شريط كاسيت',
-    text: 'صوت جدي، بيسعل قبل ما يتكلم:\n"أول مرة دفعنا اسم. كنا لسه صغيرين. البنت اللي كانت بتشتغل عند سيد الحارة... اسمها كان سُـ..."\n\nالشريط بيقطع هنا. وبعدين مفيش غير صوت ماية.',
+    text: 'صوت جدي، بيسعل قبل ما يتكلم:\n"أول مرة دفعنا اسم. كنا لسه صغيرين. البنت اللي كانت بتشتغل عند سيد الحارة... اسمها كان سُـ..."\n\nالشريط بيقطع هنا. وبعدين مفيش غير صوت ماية.\n\nوعلى علبة الشريط، بخط هدى: \"صوت عم رجب. ١٤ / ٣\".',
   });
   addNote(H, ix - 0.2, 1.35, H.z0 + 0.18, 0, {
     id: 'suad', title: 'ورقة على الحيطة',
@@ -1264,8 +1267,61 @@ function fillWall(side, z0, z1) {
   world.add(box(0.5, 9, w, M.wallB, sgn * (FRONT + 0.25), 4.5, (z0 + z1) / 2, false));
   collider(sgn * FRONT - 0.3, sgn * FRONT + 0.3, z0, z1);
 }
-fillWall('R', -36, -21.5); fillWall('R', -14.5, -9.5); fillWall('R', 9.5, 24);
-fillWall('L', -36, -17.5); fillWall('L', -10.5, -5.5); fillWall('L', 1.5, 6.5); fillWall('L', 13.5, 24);
+fillWall('R', -36, SQ.z0); fillWall('R', -14.5, -9.5); fillWall('R', 9.5, 24);
+fillWall('L', -36, SQ.z0); fillWall('L', -10.5, -5.5); fillWall('L', 1.5, 6.5); fillWall('L', 13.5, 24);
+
+/* ---------------- the square around the well ---------------- */
+{
+  const T = 0.5;
+  const wallAt = (x0, x1, z0, z1, h = 9) => {
+    world.add(box(Math.max(T, x1 - x0), h, Math.max(T, z1 - z0), M.wallB, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, false));
+    collider(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1));
+  };
+  // floor of the square, the same worn tile as the alley, with a ring gutter round the well
+  world.add(plane(SQ.x * 2 - 0.3, SQ.z1 - SQ.z0, M.tile, 0, 0.0012, (SQ.z0 + SQ.z1) / 2, -Math.PI / 2));
+  for (let i = 0; i < 10; i++) {
+    const w = 0.9 + Math.random() * 2.6, l = 1.0 + Math.random() * 3.0;
+    world.add(plane(w, l, patchMat, (Math.random() - 0.5) * (SQ.x * 1.7), 0.0038, SQ.z0 + 1.5 + Math.random() * (SQ.z1 - SQ.z0 - 3), -Math.PI / 2));
+  }
+  // south side, with the alley mouth left open
+  wallAt(2.6, SQ.x + T, SQ.z0 - T, SQ.z0);
+  wallAt(-SQ.x - T, -2.6, SQ.z0 - T, SQ.z0);
+  // east wall: broken by a house, so only the stubs are built
+  wallAt(SQ.x, SQ.x + T, SQ.z0 - T, -30);
+  wallAt(SQ.x, SQ.x + T, -23, -21.5);
+  // west wall: the same, with its own house
+  wallAt(-SQ.x - T, -SQ.x, SQ.z0 - T, -28.5);
+  wallAt(-SQ.x - T, -SQ.x, -21.5, -17.5);
+  // the two returns that carry the eye from the wide square back into the narrow alley
+  wallAt(2.6, SQ.x + T, -22.0, -21.5);
+  wallAt(-SQ.x - T, -2.6, -18.0, -17.5);
+  // corner piers, so the turns read as built, not as gaps
+  for (const [px2, pz] of [[SQ.x + 0.15, SQ.z0 - 0.15], [-SQ.x - 0.15, SQ.z0 - 0.15], [SQ.x + 0.15, -21.65], [-SQ.x - 0.15, -17.65]]) {
+    world.add(box(0.85, 9.4, 0.85, M.wallA, px2, 4.7, pz, false));
+    collider(px2 - 0.45, px2 + 0.45, pz - 0.45, pz + 0.45);
+  }
+  // two houses facing into the square, each from a different year
+  const sqE = buildHouse({ id: 'h1', num: '١', side: 'R', z: -26.5, w: 7, d: 6, h: 3.35, mat: M.wallA, front: SQ.x });
+  const sqW = buildHouse({ id: 'h16', num: '١٦', side: 'L', z: -25, w: 7, d: 5.5, h: 2.55, mat: M.wallC, front: SQ.x });
+  addDoor(sqE, { open: false });
+  addDoor(sqW, { open: false, locked: true });
+  const lE = new THREE.PointLight(0xffb877, 5, 7, 1.8);
+  lE.position.set(SQ.x - 0.9, 2.3, -26.5);
+  sqE.group.add(lE);
+  const lW = new THREE.PointLight(0x9fb0c0, 3, 6, 1.9);
+  lW.position.set(-SQ.x + 0.9, 2.1, -25);
+  sqW.group.add(lW);
+  // two lamps on posts, so the square is a room and not a hole in the light
+  const lampPost = (x, z, col, inten, dist) => {
+    world.add(box(0.13, 3.3, 0.13, M.metalDark, x, 1.65, z, false));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffe6c0, emissive: 0xffb066, emissiveIntensity: 2.6 }));
+    head.position.set(x, 3.3, z); world.add(head);
+    const L = new THREE.PointLight(col, inten, dist, 1.7); L.position.set(x, 3.24, z); world.add(L);
+    collider(x - 0.18, x + 0.18, z - 0.18, z + 0.18);
+  };
+  lampPost(4.9, -22.4, 0xffb877, 7, 12);
+  lampPost(-4.9, -28.4, 0xffc48a, 5.5, 10);
+}
 
 /* ---------------- the player's own house ---------------- */
 const HOME = { x0: -2.2, x1: 2.2, z0: 24, z1: 31, h: 2.9 };
@@ -1342,6 +1398,24 @@ const HOME = { x0: -2.2, x1: 2.2, z0: 24, z1: 31, h: 2.9 };
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe0b0, emissive: 0xffbb77, emissiveIntensity: 1.6 }));
   bulb.position.set(0, 2.55, 27.6);
   g.add(bulb);
+  addNote(null, -1.05, 0.62, 28.05, 0, {
+    id: 'huda_measure', title: 'ورقة بخط هدى',
+    text: 'ورقة مطوية تحت المخدة، بخط هدى:\n\"علمت على مستوى الماية يوم ١٤ / ٣.\nتلات ليالي ورا بعض رجعت قبل الفجر أتأكد.\nسمعت خبط من تحت. وبعدها الماية نزلت.\nمش بتنشف. في حاجة بتنزلها.\"\n\nوتحت الكلام توقيع: هـ. ونفس التاريخ على حرف البير.',
+  });
+  // her recorder, on the bed beside the page: press it and her voice comes out
+  const recG = new THREE.Group();
+  recG.position.set(-1.62, 0.56, 28.78);
+  recG.rotation.y = -0.4;
+  const recBody = box(0.17, 0.055, 0.11, M.metalDark, 0, 0, 0, false);
+  recG.add(recBody);
+  const recLed = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3a1a }));
+  recLed.position.set(0.06, 0.032, 0.03);
+  recG.add(recLed);
+  world.add(recG);
+  interactables.push({ kind: 'note', mesh: recBody, houseId: 'home', data: {
+    id: 'huda_rec', clip: true, title: 'مسجل هدى',
+    text: 'I marked the water level on the 14th of March.\nThree nights running I came back before dawn.\nI heard knocking from below. Then the water dropped.\nIt wasn\'t drying up. Something was pulling it down.\n\nتسجيل هدى. التاريخ على الشريط: ١٤ / ٣.',
+  } });
   addNote(null, 1.3, 0.8, 29.2, 0, {
     id: 'n0', title: 'ورقة على الترابيزة',
     text: 'رجعت الحارة بعد سبع سنين.\nأوضة هدى زي ما هي. هدومها، سريرها، صورها.\nكلهم بيقولوا سافرت. محدش بيقول رايحة فين.\n\nوتحت البلاط، في صوت ماية.',
@@ -1358,23 +1432,65 @@ const WELL = { x: 0, z: -25 };
 const wellG = new THREE.Group();
 wellG.position.set(WELL.x, 0, WELL.z);
 world.add(wellG);
-const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 0.35, 22, 1, true), new THREE.MeshStandardMaterial({ color: 0x23211c, roughness: 1, side: THREE.DoubleSide }));
-rim.position.y = 0.17;
-wellG.add(rim);
+// a stone parapet, built up block by block, so it reads as something the town built round the hole
+const stoneMats = [M.wallB, M.wallC, M.wallA];
+const NB = 16, WR = 1.16;
+for (let i = 0; i < NB; i++) {
+  const a = (i / NB) * Math.PI * 2;
+  const hh = 0.82 + Math.sin(i * 2.7) * 0.06;
+  const st = box(0.50, hh, 0.34, stoneMats[i % 3], Math.sin(a) * WR, hh / 2, Math.cos(a) * WR, true);
+  st.rotation.y = a;
+  wellG.add(st);
+}
+// coping: a dark ring that caps the parapet
+const copeMat = new THREE.MeshStandardMaterial({ color: 0x3b352b, roughness: 0.95 });
+const cope = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.11, 8, 26), copeMat);
+cope.rotation.x = -Math.PI / 2; cope.position.y = 0.9; cope.castShadow = true; wellG.add(cope);
+// a low kerb of stone on the paving, so the ground itself says keep back
+const kerb = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.78, 0.09, 26, 1, false), new THREE.MeshStandardMaterial({ color: 0x2c2823, roughness: 1 }));
+kerb.position.y = 0.045; kerb.receiveShadow = true; wellG.add(kerb);
+// the hole itself
 const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-const hole = new THREE.Mesh(new THREE.CircleGeometry(1.02, 22), holeMat);
+const hole = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), holeMat);
 hole.rotation.x = -Math.PI / 2;
-hole.position.y = 0.2;
+hole.position.y = 0.72;
 wellG.add(hole);
 // a wet glint far down in it
 const glint = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), new THREE.MeshBasicMaterial({ color: 0x1b2a33 }));
 glint.rotation.x = -Math.PI / 2;
-glint.position.y = -0.9;
+glint.position.y = -1.2;
 wellG.add(glint);
-collider(WELL.x - 1.2, WELL.x + 1.2, WELL.z - 1.2, WELL.z + 1.2);
+// the iron arch over it, the drum of rope, and the bucket that never came back up
+for (const sx of [-1, 1]) wellG.add(box(0.09, 2.05, 0.09, M.metalDark, sx * 1.02, 1.02, 0, true));
+wellG.add(box(2.2, 0.09, 0.09, M.metalDark, 0, 2.05, 0, true));
+const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.9, 12), M.woodOld);
+drum.rotation.z = Math.PI / 2; drum.position.set(0, 1.86, 0); wellG.add(drum);
+wellG.add(box(0.025, 1.1, 0.025, M.woodOld, 0.2, 1.28, 0.03, false));
+const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.3, 12, 1, true), M.metalDark);
+bucket.position.set(0.2, 0.62, 0.03); wellG.add(bucket);
+const bucketB = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), M.black);
+bucketB.rotation.x = -Math.PI / 2; bucketB.position.set(0.2, 0.48, 0.03); wellG.add(bucketB);
+collider(WELL.x - 1.45, WELL.x + 1.45, WELL.z - 1.45, WELL.z + 1.45);
 const wellLight = new THREE.PointLight(0x6fa8c0, 2.2, 6, 1.6);
-wellLight.position.set(WELL.x, -0.4, WELL.z);
+wellLight.position.set(WELL.x, 0.3, WELL.z);
 world.add(wellLight);
+// a pencil line on the parapet, with a date, and the water now three fingers above it
+const markTex = makeTex(96, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  g.strokeStyle = 'rgba(214,210,198,.8)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(6, s * 0.66); g.lineTo(s - 6, s * 0.63); g.stroke();
+  g.fillStyle = 'rgba(214,210,198,.7)'; g.font = '13px sans-serif';
+  g.fillText('١٤ / ٣', 8, s * 0.4);
+  for (let i = 0; i < 5; i++) { g.fillRect(6 + Math.random() * (s - 14), s * 0.66 + Math.random() * 3, 2, 2); }
+}, 1, 1);
+const markMat = new THREE.MeshStandardMaterial({ map: markTex, transparent: true, roughness: 1, depthWrite: false });
+const wellMark = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), markMat);
+wellMark.position.set(0.34, 0.66, -23.8);
+world.add(wellMark);
+interactables.push({ kind: 'note', mesh: wellMark, houseId: null, data: {
+  id: 'well_mark', title: 'علامة على حرف البير',
+  text: 'على حرف البير، بخط رصاص، شرطة وتاريخ: ١٤ / ٣.\nوالماية دلوقتي أعلى من الشرطة بتلات صوابع.\n\nاللي عمل الشرطة كان واقف هنا، وقاس، وشاف الماية تنزل. ووقف يرسم بدل ما يمشي.',
+} });
 
 /* ---------------- the thing at the end of the street ---------------- */
 const ghost = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.0), figureMat.clone());
@@ -1395,7 +1511,8 @@ function hideGhost() { ghost.visible = false; ghostState.active = false; }
 /* ---------------- in-engine cutscenes ---------------- */
 const cine = { active: false, shot: 0, t: 0, shots: [], onEnd: null };
 const VOICE = ['voice/voice/v1.b64', 'voice/voice/v2.b64', 'voice/voice/v3.b64', 'voice/voice/v4.b64', 'voice/voice/v5.b64'];
-const ARABIC = 'voice/voice/ar1.b64';
+const OLDMAN = 'voice/voice/oldman.b64';
+const HUDA = 'voice/voice/huda.b64';
 let voiceEl = null;
 const clipCache = {};
 
@@ -1413,7 +1530,7 @@ async function loadClip(path) {
   return url;
 }
 function preloadClips() {
-  VOICE.concat([ARABIC]).forEach(p => { loadClip(p).catch(() => {}); });
+  VOICE.concat([OLDMAN, HUDA]).forEach(p => { loadClip(p).catch(() => {}); });
 }
 function playClip(path) {
   stopVoice();
@@ -1432,7 +1549,8 @@ function playVoice(i) {
   if (i === undefined || i === null) return;
   playClip(VOICE[i]);
 }
-function playArabic() { playClip(ARABIC); }
+function playOldMan() { playClip(OLDMAN); }
+function playHuda() { playClip(HUDA); }
 function stopVoice() {
   if (voiceEl) { try { voiceEl.pause(); voiceEl.currentTime = 0; } catch (e) {} voiceEl = null; }
 }
@@ -1529,12 +1647,12 @@ const introShots = [
   },
   // — at his door, key in hand, and a voice from behind
   {
-    dur: 7.5, p0: P(0, 1.56, 22.2), p1: P(0, 1.52, 23.2),
+    dur: 9.6, p0: P(0, 1.56, 22.2), p1: P(0, 1.52, 23.2),
     l0: P(0, 1.42, 24.0), l1: P(0.2, 1.15, 9.0),
-    text: '«هدى؟ هدى سافرت من زمان يا ابني.<br>كله هنا بيسافر لما ييجي دوره.»',
+    text: '«Huda? Huda left a long time ago, son.<br>Everybody here leaves when their turn comes.»',
     tick(k) {
       if (k > 0.12 && !this._key) { this._key = true; audio.burst({ dur: 0.5, type: 'bandpass', freq: 2600, q: 3, gain: 0.05 }); }
-      if (k > 0.34 && !this._ar) { this._ar = true; playArabic(); }
+      if (k > 0.06 && !this._ar) { this._ar = true; playOldMan(); }
     },
   },
   // — he turns: nobody, a long shadow on the ground, and the water louder
@@ -1550,10 +1668,10 @@ const introShots = [
     },
   },
   // — sixty three: the well, before the houses
-  { dur: 6.5, p0: P(0, 1.75, 15), p1: P(0, 1.5, -1), l0: P(0, 1.2, -25), l1: P(0, 0.6, -25), text: '<b>حارة البئر</b>قبل ستين سنة، الحارة كانت أرض فاضية وبير.', voice: 0 },
+  { dur: 6.5, p0: P(0, 1.75, 15), p1: P(0, 1.5, -1), l0: P(0, 1.2, -25), l1: P(0, 0.6, -25), text: '<b>حارة البئر</b>1963. There was a well here before the houses.', voice: 0 },
   {
     dur: 7.0, p0: P(1.2, 3.6, -20), p1: P(0, 4.6, -23.4), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25),
-    text: 'وفي ليلة، البير اتقفل. حجارة، وطوب، وطين فوقيهم.', voice: 1,
+    text: 'They filled it in one night. Stones, then earth.', voice: 1,
     tick(k) {
       rubble.visible = true;
       rubble.position.y = 1.4 - k * 1.25;
@@ -1562,7 +1680,7 @@ const introShots = [
   },
   {
     dur: 8.0, p0: P(0.1, 1.2, -22.2), p1: P(0, 0.95, -23.3), l0: P(0, 0.15, -25), l1: P(0, 0.1, -25),
-    text: 'بس قبل ما الطين ينشف، إيد نزلت في الماية.<br>ومحدش قال الاسم اللي كان معاها.', voice: 2,
+    text: 'Before the clay dried, a hand went into the water.', voice: 2,
     tick(k) {
       hand.visible = true;
       hand.position.y = -1.3 + Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5) * 1.55;
@@ -1570,7 +1688,7 @@ const introShots = [
       if (k > 0.05 && !this._w) { this._w = true; audio.drip(0.9); }
     },
   },
-  { dur: 4.0, p0: P(0, 1.1, -22.6), p1: P(0, 1.6, -21.5), l0: P(0, 0.1, -25), l1: P(0, 1.0, -25), text: 'وبعدها، الحارة كبرت. وكل جيل فيها دفع اسم.', voice: 3 },
+  { dur: 4.0, p0: P(0, 1.1, -22.6), p1: P(0, 1.6, -21.5), l0: P(0, 0.1, -25), l1: P(0, 1.0, -25), text: 'Nobody said her name again.', voice: 3 },
 ];
 function playIntro() {
   rubble.visible = false; rubble.position.y = 1.4;
