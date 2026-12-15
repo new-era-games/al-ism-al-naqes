@@ -743,6 +743,15 @@ function playVoice(i) {
     voiceEl.play().catch(() => {});
   } catch (e) {}
 }
+function playArabic() {
+  stopVoice();
+  if (audio.muted) return;
+  try {
+    voiceEl = new Audio('audio/ar1.wav');
+    voiceEl.volume = 0.95;
+    voiceEl.play().catch(() => {});
+  } catch (e) {}
+}
 function stopVoice() {
   if (voiceEl) { try { voiceEl.pause(); voiceEl.currentTime = 0; } catch (e) {} voiceEl = null; }
 }
@@ -810,8 +819,55 @@ const hand = new THREE.Group();
 
 const P = (x, y, z) => new THREE.Vector3(x, y, z);
 const introShots = [
+  // — the alley mouth: the car stops, the engine rings a second longer
+  {
+    dur: 6.0, p0: P(0.55, 1.34, -31.5), p1: P(0.15, 1.30, -29.2),
+    l0: P(0, 1.45, 6), l1: P(0, 1.45, 6), text: '',
+    tick(k) {
+      if (!this._e) { this._e = true; audio.engine(); setTimeout(() => audio.engineStop(), 1300); }
+    },
+  },
+  // — he steps onto the old tiles, and the water starts
+  {
+    dur: 6.5, p0: P(0, 1.62, -28.5), p1: P(0, 1.60, -22.5),
+    l0: P(0, 1.35, -8), l1: P(0, 1.05, -4), text: '',
+    tick(k) {
+      if (!this._st) { this._st = true; setTimeout(() => audio.step(), 400); setTimeout(() => audio.step(), 900); }
+      if (k > 0.28 && !this._w) { this._w = true; audio.drip(1); setTimeout(() => audio.drip(0.8), 700); setTimeout(() => audio.drip(0.6), 1500); }
+    },
+  },
+  // — he looks down: not a drop anywhere, and the sound under one tile
+  {
+    dur: 5.5, p0: P(0, 1.62, -20.5), p1: P(0, 1.16, -19.0),
+    l0: P(0, 0.1, -15), l1: P(0.35, 0.02, -14.2), text: '',
+    tick(k) {
+      if (k > 0.2 && !this._d2) { this._d2 = true; audio.drip(1.1); setTimeout(() => audio.drip(0.9), 620); setTimeout(() => audio.drip(1.0), 1300); }
+    },
+  },
+  // — at his door, key in hand, and a voice from behind
+  {
+    dur: 7.5, p0: P(0, 1.56, 22.2), p1: P(0, 1.52, 23.2),
+    l0: P(0, 1.42, 24.0), l1: P(0.2, 1.15, 9.0),
+    text: '«هدى؟ هدى سافرت من زمان يا ابني.<br>كله هنا بيسافر لما ييجي دوره.»',
+    tick(k) {
+      if (k > 0.12 && !this._key) { this._key = true; audio.burst({ dur: 0.5, type: 'bandpass', freq: 2600, q: 3, gain: 0.05 }); }
+      if (k > 0.34 && !this._ar) { this._ar = true; playArabic(); }
+    },
+  },
+  // — he turns: nobody, a long shadow on the ground, and the water louder
+  {
+    dur: 5.0, p0: P(0, 1.58, 21.0), p1: P(0, 1.55, 18.0),
+    l0: P(0, 0.9, 14), l1: P(0, 0.15, 11.0), text: '',
+    tick(k) {
+      if (k > 0.15 && !this._sh) {
+        this._sh = true;
+        wrongShadow(1.5, 3.6, 0.4, 0.02, 11.0, 0, 0.85);
+        audio.drip(1.2); setTimeout(() => audio.drip(1.1), 800);
+      }
+    },
+  },
+  // — sixty three: the well, before the houses
   { dur: 6.5, p0: P(0, 1.75, 15), p1: P(0, 1.5, -1), l0: P(0, 1.2, -25), l1: P(0, 0.6, -25), text: '<b>حارة البئر</b>قبل ستين سنة، الحارة كانت أرض فاضية وبير.', voice: 0 },
-  { dur: 6.5, p0: P(0.4, 1.4, -12), p1: P(-1.6, 1.1, -21.5), l0: P(0, 0.4, -25), l1: P(0, 0.2, -25), text: 'البير كان أقدم من كل البيوت اللي حواليه.', voice: 1 },
   {
     dur: 7.0, p0: P(1.2, 3.6, -20), p1: P(0, 4.6, -23.4), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25),
     text: 'وفي ليلة، البير اتقفل. حجارة، وطوب، وطين فوقيهم.', voice: 1,
@@ -831,7 +887,7 @@ const introShots = [
       if (k > 0.05 && !this._w) { this._w = true; audio.drip(0.9); }
     },
   },
-  { dur: 3.0, p0: P(0, 1.1, -22.6), p1: P(0, 1.6, -21.5), l0: P(0, 0.1, -25), l1: P(0, 1.0, -25), text: 'وبعدها، الحارة كبرت. وكل جيل فيها دفع اسم.', voice: 3 },
+  { dur: 4.0, p0: P(0, 1.1, -22.6), p1: P(0, 1.6, -21.5), l0: P(0, 0.1, -25), l1: P(0, 1.0, -25), text: 'وبعدها، الحارة كبرت. وكل جيل فيها دفع اسم.', voice: 3 },
 ];
 function playIntro() {
   rubble.visible = false; rubble.position.y = 1.4;
@@ -941,6 +997,27 @@ const audio = {
   drip(gain = 0.6) {
     this.thump(1100, 0.03 * gain, 0.09);
     setTimeout(() => this.burst({ dur: 0.5, type: 'bandpass', freq: 1400, q: 6, gain: 0.05 * gain, sweepTo: 700 }), 90);
+  },
+  engine() {
+    if (!this.ctx || this.muted) return;
+    const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 44;
+    const o2 = this.ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = 88;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; lp.Q.value = 1.2;
+    const g = this.ctx.createGain(); g.gain.value = 0.0;
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(this.master);
+    g.gain.linearRampToValueAtTime(0.13, this.ctx.currentTime + 0.4);
+    o.start(); o2.start();
+    this._eng = { o, o2, g };
+  },
+  engineStop() {
+    if (!this._eng || !this.ctx) return;
+    const { o, o2, g } = this._eng;
+    const t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0.0001, t + 0.9);
+    setTimeout(() => { try { o.stop(); o2.stop(); } catch (e) {} }, 1100);
+    this._eng = null;
   },
   whisper(pan = 0) { this.burst({ dur: 2.2, type: 'bandpass', freq: 900, q: 1.1, gain: 0.05, pan, sweepTo: 400 }); },
 };
