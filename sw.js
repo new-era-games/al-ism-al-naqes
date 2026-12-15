@@ -2,7 +2,7 @@
    Rule: while online you always get the newest build (network first for the page,
    the game script and the HTML). When the network is gone you get the last good
    copy. Bump VERSION whenever the shipped assets change so old copies are purged. */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'al-ism-al-naqes-' + VERSION;
 const ASSETS = [
   './',
