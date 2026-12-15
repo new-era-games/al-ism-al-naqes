@@ -2261,7 +2261,7 @@ function swingHit() {
     if (m.dying > 0) continue;
     const v = new THREE.Vector3(m.pos.x - camera.position.x, 0, m.pos.z - camera.position.z);
     const d = v.length();
-    if (d > 2.45 || d < 0.01) continue;
+    if (d > 2.85 || d < 0.01) continue;
     if (v.normalize().dot(flat) < 0.45) continue;
     if (d < bestD) { bestD = d; best = m; }
   }
@@ -2379,8 +2379,8 @@ function hurtPlayer(m) {
   flashScreen(0.5);
   updateHp();
   const dx = m.pos.x - player.pos.x, dz = m.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
-  m.pos.x += dx / d * 2.4; m.pos.z += dz / d * 2.4;
-  m.stun = 2.6; m.alert = true;
+  m.pos.x += dx / d * 1.05; m.pos.z += dz / d * 1.05;
+  m.stun = 1.5; m.alert = true;
   if (hp > 0) toast('إيده لمستك. ابعد عنه.', 2400);
   else knockOut();
 }
