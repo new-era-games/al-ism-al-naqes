@@ -1104,7 +1104,7 @@ function interiorDetail() {
       H.group.add(box(0.3, 0.04, 0.95, M.woodOld, H.xBack - 0.28, sy, iz - 1.55, false));
       H.group.add(box(0.03, 0.06, 0.95, M.wood, H.xBack - 0.13, sy + 0.05, iz - 1.55, false));
     }
-    for (const sy of [0.5, 0.95, 1.4]) for (const sx of [-0.3, 0.3]) H.group.add(box(0.05, 0.5, 0.05, M.wood, H.xBack - 0.4, sy + 0.25, iz - 1.55 + sx));
+    for (const sy of [0.5, 0.95]) for (const sx of [-0.3, 0.3]) H.group.add(box(0.05, 0.5, 0.05, M.wood, H.xBack - 0.4, sy + 0.25, iz - 1.55 + sx));
     for (let i = 0; i < 9; i++) books(H.group, H.xBack - 0.36, 0.54 + Math.floor(i / 3) * 0.45, iz - 1.95 + (i % 3) * 0.28, 4, Math.PI / 2);
     // a filing cabinet, one drawer out
     const cabMat = new THREE.MeshStandardMaterial({ color: 0x2c302c, roughness: 0.7, metalness: 0.3 });
@@ -1609,8 +1609,8 @@ function playEnding(kind) {
   playCine(shots, () => {
     showEnd(kind === 'say' ? 'سُهى' : 'الاسم اللي تحت',
       kind === 'say'
-        ? 'الماية سكتت.\nالباب اللي كان بيخبط مبقاش بيخبط.\nهدى مش راجعة. بس البنت اللي في البير ارتاحت.'
-        : 'الصبح لقوا هدى واقفة على باب البيت.\nومحدش في الحارة سأل مين اللي بقى تحت.\nالاسم بقى على لسانهم، وبعد شوية نسوه.');
+        ? 'الماية سكتت.\nالخبط على الباب وقف.\nهدى مش هترجع. بس البنت اللي في البير ارتاحت.'
+        : 'الصبح لقوا هدى واقفة على باب البيت.\nومحدش في الحارة سأل مين اللي بقى تحت.\nالاسم كان على كل لسان، وبعد شوية نسوه.');
     setTimeout(() => el.endScreen.classList.add('hidden'), 11000);
   });
 }
