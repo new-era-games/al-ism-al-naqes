@@ -64,7 +64,8 @@
   }
 
   /* --- hud --- */
-  #hud{position:fixed;inset:0;z-index:6;pointer-events:none}
+  #hud{position:fixed;inset:0;z-index:6;pointer-events:none;transition:opacity .5s}
+  #hud.cine{opacity:0}
   #topbar{
     position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);
     left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
