@@ -165,12 +165,77 @@ const concreteTex = makeTex(256, (g, s) => {
   grain(g, s, 6000, 0.07);
 }, 2, 2);
 
+/* --- brick showing through peeled paint --- */
+const brickTex = makeTex(256, (g, s) => {
+  g.fillStyle = '#3a2b22'; g.fillRect(0, 0, s, s);
+  const bh = s / 8;
+  for (let r = 0; r < 8; r++) {
+    const off = (r % 2) * (s / 8);
+    for (let c = -1; c < 4; c++) {
+      const x = off + c * (s / 4), y = r * bh;
+      const v = 62 + Math.random() * 26;
+      g.fillStyle = `rgb(${v},${v * 0.62},${v * 0.48})`;
+      g.fillRect(x + 2, y + 2, s / 4 - 4, bh - 4);
+      g.fillStyle = `rgba(20,14,10,${0.15 + Math.random() * 0.25})`;
+      g.fillRect(x + 2, y + 2 + Math.random() * bh * 0.5, s / 4 - 4, 2);
+    }
+  }
+  g.fillStyle = 'rgba(160,150,130,.18)';
+  for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) {
+    const off = (r % 2) * (s / 8);
+    g.fillRect(off + c * (s / 4) + s / 8 - 1, r * bh + 2, 2, bh - 4);
+  }
+  blotches(g, s, 10, '18,14,10', 40, 0.4);
+  grain(g, s, 4000, 0.06);
+}, 2, 2);
+
+/* --- a closed shop shutter with graffiti --- */
+const shutterTex = makeTex(256, (g, s) => {
+  g.fillStyle = '#2a2c2c'; g.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 8) {
+    g.fillStyle = `rgba(${50 + Math.random() * 20},${52 + Math.random() * 20},${52 + Math.random() * 18},1)`;
+    g.fillRect(0, y, s, 5);
+    g.fillStyle = 'rgba(10,10,10,.5)'; g.fillRect(0, y + 5, s, 3);
+  }
+  const cols = ['#b8442e', '#2f6f8f', '#c9a13a', '#7a4f8a', '#3f8a5a'];
+  for (let i = 0; i < 7; i++) {
+    g.strokeStyle = cols[i % cols.length];
+    g.globalAlpha = 0.55 + Math.random() * 0.3;
+    g.lineWidth = 3 + Math.random() * 6;
+    g.beginPath();
+    let x = Math.random() * s, y = Math.random() * s;
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 90; y += (Math.random() - 0.5) * 60; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  blotches(g, s, 14, '12,10,8', 40, 0.45);
+  grain(g, s, 3000, 0.08);
+}, 1, 1);
+
+/* --- sand and rubbish gathered along the kerb --- */
+const sandTex = makeTex(256, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  const grd = g.createLinearGradient(0, 0, 0, s);
+  grd.addColorStop(0, 'rgba(96,84,62,.0)');
+  grd.addColorStop(0.55, 'rgba(96,84,62,.55)');
+  grd.addColorStop(1, 'rgba(84,72,52,.9)');
+  g.fillStyle = grd; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(${110 + Math.random() * 60},${96 + Math.random() * 50},${70 + Math.random() * 40},${0.2 + Math.random() * 0.5})`;
+    g.fillRect(Math.random() * s, s * 0.3 + Math.random() * s * 0.7, 1 + Math.random() * 3, 1 + Math.random() * 2);
+  }
+}, 4, 2);
+
 const M = {
-  wallA: new THREE.MeshStandardMaterial({ map: wallA, roughness: 0.98 }),
-  wallB: new THREE.MeshStandardMaterial({ map: wallB, roughness: 0.98 }),
-  wallC: new THREE.MeshStandardMaterial({ map: wallC, roughness: 0.98 }),
-  street: new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.85 }),
-  tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.7 }),
+  wallA: new THREE.MeshStandardMaterial({ map: wallA, bumpMap: wallA, bumpScale: 0.16, roughnessMap: wallA, roughness: 1.0, metalness: 0.0 }),
+  brick: new THREE.MeshStandardMaterial({ map: brickTex, bumpMap: brickTex, bumpScale: 0.12, roughness: 0.95 }),
+  shutter: new THREE.MeshStandardMaterial({ map: shutterTex, bumpMap: shutterTex, bumpScale: 0.08, roughness: 0.72, metalness: 0.35 }),
+  sand: new THREE.MeshStandardMaterial({ map: sandTex, transparent: true, roughness: 1, depthWrite: false }),
+  wallB: new THREE.MeshStandardMaterial({ map: wallB, bumpMap: wallB, bumpScale: 0.16, roughnessMap: wallB, roughness: 1.0 }),
+  wallC: new THREE.MeshStandardMaterial({ map: wallC, bumpMap: wallC, bumpScale: 0.16, roughnessMap: wallC, roughness: 1.0 }),
+  street: new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.09, roughness: 0.92, color: 0x8f8b84 }),
+  tile: new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.05, roughness: 0.62 }),
   concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.95 }),
   wood: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.85 }),
   woodOld: new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.9 }),
@@ -248,10 +313,12 @@ world.add(road);
   const kerb = box(0.16, 0.2, STREET_Z1 - STREET_Z0, M.concrete, sgn * (ROAD_HALF + 0.08), 0.1, (STREET_Z0 + STREET_Z1) / 2, false);
   world.add(kerb);
 });
-// faint road markings, half worn away
-for (let z = STREET_Z0 + 3; z < STREET_Z1; z += 6) {
-  const m = plane(0.18, 2.2, new THREE.MeshStandardMaterial({ color: 0x6a6656, roughness: 1, transparent: true, opacity: 0.25 }), 0, 0.004, z, -Math.PI / 2);
-  world.add(m);
+// the road surface itself: worn patches and old repairs, no markings
+const patchMat = new THREE.MeshStandardMaterial({ color: 0x121110, roughness: 1, transparent: true, opacity: 0.5 });
+for (let i = 0; i < 14; i++) {
+  const w = 0.8 + Math.random() * 2.4, l = 1.2 + Math.random() * 3.2;
+  const px = (Math.random() - 0.5) * (ROAD_HALF * 1.6), pz = STREET_Z0 + 4 + Math.random() * (STREET_Z1 - STREET_Z0 - 8);
+  world.add(plane(w, l, patchMat, px, 0.0035, pz, -Math.PI / 2));
 }
 
 /* ---------------- houses ---------------- */
@@ -345,6 +412,12 @@ function addDoor(house, opts = {}) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.metal);
   knob.position.set(-0.06, 1.02, doorway - 0.16);
   pivot.add(knob);
+  // heavy old lock plate and a worn strip where hands go
+  pivot.add(box(0.05, 0.16, 0.1, M.metalDark, -0.05, 0.95, doorway - 0.2, false));
+  pivot.add(box(0.02, 0.5, 0.14, new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), 0.04, 1.05, doorway - 0.2, false));
+  // threshold step at the bottom of the doorway
+  world.add(box(0.5, 0.09, doorway + 0.1, M.concrete, xFront + sgn * 0.18, 0.045, z, false));
+  world.add(box(0.16, 0.14, doorway + 0.06, M.concrete, xFront + sgn * 0.42, 0.07, z, false));
 
   const col = { x0: xFront - 0.15, x1: xFront + 0.15, z0: z - doorway / 2, z1: z + doorway / 2 };
   colliders.push(col);
@@ -359,8 +432,8 @@ function addDoor(house, opts = {}) {
   return door;
 }
 function toggleDoor(d) {
-  if (d.locked && d.needsKey && hasKey) { d.locked = false; audio.creak(panOf(d.pivot.position), 0.7); toast('الباب اتفتح بالمفتاح', 2200); }
-  if (d.locked) { audio.knock(0.5); toast(d.needsKey ? 'مقفول. محتاج مفتاح' : 'مش بيتفتح'); return; }
+  if (d.locked && d.needsKey && hasKey) { d.locked = false; audio.creak(panOf(d.pivot.position), 0.7); toast('فُتح الباب بالمفتاح', 2200); }
+  if (d.locked) { audio.knock(0.5); toast(d.needsKey ? 'مقفول. تحتاج إلى مفتاح' : 'لا يُفتح'); return; }
   d.open = !d.open;
   audio.creak(panOf(d.pivot.position), d.open ? 1 : 0.6);
   if (d.open) d.col.x0 = d.col.x1 = 9999; else { d.col.x0 = d.house.xFront - 0.15; d.col.x1 = d.house.xFront + 0.15; }
@@ -449,8 +522,8 @@ function readNote(n) {
   }
   const body = (d.variant && fullName) ? d.text2 : d.text;
   showNote(d.title, body);
-  if (d.id === 'key') toast('خدت المفتاح', 2400);
-  if (d.variant && fullName) toast('الاسم بقى كامل', 3000);
+  if (d.id === 'key') toast('أخذت المفتاح', 2400);
+  if (d.variant && fullName) toast('اكتمل الاسم', 3000);
 }
 
 /* ---------------- street lamps ---------------- */
@@ -474,6 +547,248 @@ const lamps = [];
   g.add(light);
   lamps.push({ group: g, light, headMat, base: 34 });
 });
+
+/* ---------------- alley detail ---------------- */
+const barList = [];
+function bar(x, y, z, sx, sy, sz, ry) { barList.push({ x, y, z, sx, sy, sz, ry: ry || 0 }); }
+function buildBars() {
+  if (!barList.length) return;
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x262624, roughness: 0.55, metalness: 0.65 });
+  const im = new THREE.InstancedMesh(geo, mat, barList.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  barList.forEach((b, i) => {
+    e.set(0, b.ry, 0); q.setFromEuler(e); v.set(b.x, b.y, b.z); sc.set(b.sx, b.sy, b.sz);
+    m.compose(v, q, sc); im.setMatrixAt(i, m);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  im.castShadow = false;
+  world.add(im);
+}
+
+const stainTex = makeTex(64, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  const grd = g.createLinearGradient(0, 0, 0, s);
+  grd.addColorStop(0, 'rgba(40,34,24,.85)'); grd.addColorStop(0.6, 'rgba(46,38,26,.45)'); grd.addColorStop(1, 'rgba(46,38,26,0)');
+  g.fillStyle = grd; g.fillRect(s * 0.3, 0, s * 0.4, s);
+}, 1, 1, false);
+const stainMat = new THREE.MeshBasicMaterial({ map: stainTex, transparent: true, depthWrite: false });
+
+function dripStain(x, y, z, w, h, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), stainMat);
+  m.position.set(x, y, z); m.rotation.y = ry || 0;
+  world.add(m);
+}
+
+function balcony(side, z, y, opts = {}) {
+  const sgn = side === 'R' ? 1 : -1;
+  const xIn = sgn * (FRONT - 0.02);
+  const depth = 0.85, wide = 2.3;
+  const g = new THREE.Group();
+  world.add(g);
+  // slab
+  g.add(box(depth, 0.12, wide, M.concrete, xIn - sgn * depth / 2, y, z, false));
+  // brackets
+  g.add(box(depth * 0.8, 0.08, 0.08, M.metal, xIn - sgn * depth * 0.4, y - 0.18, z - wide * 0.35, false));
+  g.add(box(depth * 0.8, 0.08, 0.08, M.metal, xIn - sgn * depth * 0.4, y - 0.18, z + wide * 0.35, false));
+  // railing
+  const rx = xIn - sgn * depth * 0.92;
+  bar(rx, y + 0.95, z, 0.04, 0.04, wide, 0);
+  bar(rx, y + 0.55, z, 0.04, 0.04, wide, 0);
+  for (let i = 0; i <= 7; i++) bar(rx, y + 0.48, z - wide / 2 + i * (wide / 7), 0.03, 0.9, 0.03, 0);
+  // side rails
+  bar(xIn - sgn * depth * 0.5, y + 0.95, z - wide / 2, depth * 0.9, 0.04, 0.04, 0);
+  bar(xIn - sgn * depth * 0.5, y + 0.95, z + wide / 2, depth * 0.9, 0.04, 0.04, 0);
+  // shutters behind the balcony
+  const shMat = new THREE.MeshStandardMaterial({ color: 0x243028, roughness: 0.8 });
+  g.add(box(0.06, 1.5, 1.0, shMat, xIn + sgn * 0.06, y + 1.15, z - 0.55, false));
+  g.add(box(0.06, 1.5, 1.0, shMat, xIn + sgn * 0.06, y + 1.15, z + 0.55, false));
+  // what hangs on it
+  if (opts.dish) satelliteDish(xIn - sgn * 0.55, y + 0.62, z + wide * 0.28, sgn);
+  if (opts.laundry) {
+    for (let i = 0; i < 3; i++) {
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.46), new THREE.MeshStandardMaterial({ color: [0x6d5f52, 0x3f4a52, 0x7a6a5c][i], roughness: 1, side: THREE.DoubleSide }));
+      c.position.set(xIn - sgn * depth * 0.55, y + 0.7, z - 0.5 + i * 0.5);
+      c.rotation.y = sgn > 0 ? -Math.PI / 2 : Math.PI / 2;
+      c.rotation.z = (Math.random() - 0.5) * 0.2;
+      world.add(c);
+    }
+  }
+  dripStain(xIn + sgn * 0.03, y - 0.9, z - 0.4, 0.35, 1.4, sgn > 0 ? -Math.PI / 2 : Math.PI / 2);
+}
+
+function satelliteDish(x, y, z, sgn) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  world.add(g);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), new THREE.MeshStandardMaterial({ color: 0x9a9a92, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide }));
+  dish.rotation.set(-0.9, 0, sgn > 0 ? -0.5 : 0.5);
+  g.add(dish);
+  g.add(box(0.05, 0.5, 0.05, M.metal, 0, -0.25, 0, false));
+  g.add(box(0.22, 0.22, 0.06, M.metalDark, 0, -0.42, 0, false));
+}
+
+function acUnit(x, y, z, sgn) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  world.add(g);
+  g.add(box(0.3, 0.45, 0.62, new THREE.MeshStandardMaterial({ color: 0x9b988e, roughness: 0.75 }), 0, 0, 0, false));
+  const grill = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34), new THREE.MeshStandardMaterial({ color: 0x33332f, roughness: 0.9 }));
+  grill.position.set(sgn * 0.16, 0, 0); grill.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
+  g.add(grill);
+  g.add(box(0.32, 0.06, 0.66, M.metal, 0, -0.26, 0, false));
+  dripStain(x - sgn * 0.16, y - 0.75, z, 0.3, 1.3, sgn > 0 ? Math.PI / 2 : -Math.PI / 2);
+}
+
+function cable(y, z, sag, thick) {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const x = -FRONT + t * (FRONT * 2);
+    pts.push(new THREE.Vector3(x, y - Math.sin(t * Math.PI) * sag, z + Math.sin(t * 3) * 0.15));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, thick || 0.018, 4, false), new THREE.MeshStandardMaterial({ color: 0x14140f, roughness: 0.9 }));
+  world.add(tube);
+}
+
+function alleyDetail() {
+  // balconies above eye level, on both sides
+  balcony('R', 8.4, 3.5, { dish: true, laundry: true });
+  balcony('R', -4.2, 3.8, { laundry: true });
+  balcony('L', 12.2, 3.4, { dish: true });
+  balcony('L', -15.8, 3.7, { laundry: true });
+  balcony('L', 2.6, 4.0, { dish: true });
+
+  // window grilles over the ground-floor windows
+  for (const side of ['R', 'L']) {
+    const sgn = side === 'R' ? 1 : -1;
+    for (let i = 0; i < 3; i++) {
+      const z = -20 + i * 11;
+      const x = sgn * (FRONT + 0.03);
+      bar(x, 2.15, z, 0.05, 1.15, 0.05, 0);
+      bar(x, 2.15, z + 1.0, 0.05, 1.15, 0.05, 0);
+      bar(x, 1.62, z + 0.5, 0.05, 0.05, 1.0, 0);
+      bar(x, 2.68, z + 0.5, 0.05, 0.05, 1.0, 0);
+    }
+  }
+
+  // air conditioners with their drip stains
+  acUnit(FRONT - 0.2, 2.6, 6.6, 1);
+  acUnit(-(FRONT - 0.2), 2.35, -3.4, -1);
+  acUnit(FRONT - 0.2, 2.75, -17.2, 1);
+  acUnit(-(FRONT - 0.2), 2.5, 13.4, -1);
+
+  // the tangle overhead
+  cable(5.6, 3.0, 0.5, 0.02);
+  cable(5.9, -1.5, 0.62, 0.016);
+  cable(5.4, -8.0, 0.55, 0.022);
+  cable(6.1, 7.0, 0.4, 0.014);
+  cable(5.2, -14.0, 0.7, 0.018);
+  cable(6.3, 12.0, 0.45, 0.016);
+  // one hanging loose
+  const loose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(2.2, 5.4, 3.2), new THREE.Vector3(2.0, 4.6, 3.1), new THREE.Vector3(2.3, 3.9, 3.3),
+  ]), 10, 0.014, 4, false), new THREE.MeshStandardMaterial({ color: 0x14140f, roughness: 0.9 }));
+  world.add(loose);
+  // junction boxes on the walls
+  for (const [x, y, z, sgn] of [[FRONT - 0.06, 4.3, 5.0, 1], [-(FRONT - 0.06), 4.1, -2.0, -1], [FRONT - 0.06, 4.4, -12.0, 1]]) {
+    const b = box(0.12, 0.3, 0.22, new THREE.MeshStandardMaterial({ color: 0x4a4a44, roughness: 0.8 }), x, y, z, false);
+    world.add(b);
+  }
+
+  // a closed shop shutter with graffiti, and a sign over it
+  const shop = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.5), M.shutter);
+  shop.position.set(FRONT - 0.03, 1.28, 12.4);
+  shop.rotation.y = -Math.PI / 2;
+  world.add(shop);
+  world.add(box(0.12, 0.4, 2.6, new THREE.MeshStandardMaterial({ color: 0x1e2420, roughness: 0.85 }), FRONT - 0.08, 2.75, 12.4, false));
+
+  // crates and a broken chair
+  for (let i = 0; i < 3; i++) {
+    world.add(box(0.5, 0.34, 0.42, M.woodOld, FRONT - 0.5 + (i % 2) * 0.1, 0.17 + i * 0.35, -10.6 + (i % 2) * 0.3, true));
+  }
+  world.add(box(0.5, 0.34, 0.42, M.woodOld, -(FRONT - 0.6), 0.17, 14.2, true));
+  const broken = new THREE.Group();
+  broken.position.set(-(FRONT - 0.7), 0, 4.4);
+  broken.rotation.y = 1.1; broken.rotation.z = 0.12;
+  broken.add(box(0.42, 0.05, 0.42, M.woodOld, 0, 0.42, 0));
+  broken.add(box(0.42, 0.42, 0.05, M.woodOld, 0, 0.62, -0.19));
+  broken.add(box(0.04, 0.42, 0.04, M.woodOld, -0.17, 0.21, 0.17));
+  broken.add(box(0.04, 0.42, 0.04, M.woodOld, 0.17, 0.21, 0.17));
+  world.add(broken);
+
+  // a wooden ladder against the wall
+  const lad = new THREE.Group();
+  lad.position.set(FRONT - 0.35, 0, -13.2);
+  lad.rotation.z = 0.16;
+  lad.add(box(0.06, 3.0, 0.06, M.woodOld, 0, 1.5, -0.22));
+  lad.add(box(0.06, 3.0, 0.06, M.woodOld, 0, 1.5, 0.22));
+  for (let i = 0; i < 7; i++) lad.add(box(0.05, 0.04, 0.44, M.woodOld, 0, 0.3 + i * 0.42, 0, false));
+  world.add(lad);
+
+  // rubbish bags and a bench
+  for (const [bx, bz, s2] of [[FRONT - 0.8, 1.6, 0.42], [FRONT - 0.7, 2.1, 0.34], [-(FRONT - 0.8), -6.4, 0.38], [-(FRONT - 0.9), -19.2, 0.45]]) {
+    const bag = new THREE.Mesh(new THREE.SphereGeometry(s2, 8, 6), new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.85 }));
+    bag.position.set(bx, s2 * 0.8, bz);
+    bag.scale.y = 0.8;
+    world.add(bag);
+  }
+  const bench = new THREE.Group();
+  bench.position.set(-(FRONT - 0.55), 0, -9.5);
+  bench.rotation.y = 0.2;
+  bench.add(box(0.4, 0.06, 1.5, M.woodOld, 0, 0.44, 0));
+  bench.add(box(0.06, 0.44, 0.06, M.metalDark, -0.14, 0.22, -0.6, false));
+  bench.add(box(0.06, 0.44, 0.06, M.metalDark, -0.14, 0.22, 0.6, false));
+  bench.add(box(0.06, 0.44, 0.06, M.metalDark, 0.14, 0.22, -0.6, false));
+  bench.add(box(0.06, 0.44, 0.06, M.metalDark, 0.14, 0.22, 0.6, false));
+  world.add(bench);
+
+  // drain in the road
+  for (const [dx, dz] of [[1.6, 3.2], [-1.3, -11.0]]) {
+    world.add(box(0.7, 0.06, 0.5, new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), dx, 0.02, dz, false));
+    for (let i = 0; i < 5; i++) bar(dx - 0.28 + i * 0.14, 0.05, dz, 0.05, 0.03, 0.46, 0);
+  }
+
+  // sand and rubbish where the water runs
+  const sandGeo = new THREE.PlaneGeometry(1.1, 58);
+  for (const sgn of [-1, 1]) {
+    const m = new THREE.Mesh(sandGeo, M.sand);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(sgn * (ROAD_HALF - 0.2), 0.012, -2);
+    world.add(m);
+  }
+
+  // something faint at the far end so the alley ends somewhere
+  const farLamp = new THREE.PointLight(0xffb070, 5, 12, 1.8);
+  farLamp.position.set(0, 3.6, -33);
+  world.add(farLamp);
+  const farGlow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb070 }));
+  farGlow.position.set(0, 3.6, -33);
+  world.add(farGlow);
+
+  // pipes running down the walls
+  for (const [px, pz, sgn2] of [[FRONT - 0.08, 1.0, 1], [-(FRONT - 0.08), -12.5, -1], [FRONT - 0.08, -6.2, 1]]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.6, 6), new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 0.7, metalness: 0.3 }));
+    pipe.position.set(px, 2.3, pz);
+    world.add(pipe);
+    world.add(box(0.1, 0.06, 0.16, M.metalDark, px, 4.5, pz, false));
+    dripStain(px + sgn2 * 0.02, 1.6, pz, 0.22, 1.6, sgn2 > 0 ? -Math.PI / 2 : Math.PI / 2);
+  }
+
+  // a couple of weak warm pools so it is not one flat darkness
+  const poolA = new THREE.PointLight(0xff9a4e, 9, 10, 1.7);
+  poolA.position.set(-2.1, 2.2, 7.5);
+  world.add(poolA);
+  const poolB = new THREE.PointLight(0xffb066, 8, 9, 1.7);
+  poolB.position.set(2.2, 2.0, -8.5);
+  world.add(poolB);
+  const poolC = new THREE.PointLight(0xff8a3a, 7, 8, 1.7);
+  poolC.position.set(-2.3, 2.1, -18);
+  world.add(poolC);
+
+  buildBars();
+}
 
 /* ---------------- houses on the street ---------------- */
 const h7 = buildHouse({ id: 'h7', num: '٧', side: 'R', z: 6, mat: M.wallA, h: 2.85 });
@@ -609,6 +924,8 @@ const h14 = buildHouse({ id: 'h14', num: '١٤', side: 'L', z: -14, mat: M.wallB
   interactables.push({ kind: 'note', mesh: pin, houseId: H.id, data: { id: 'story14', title: 'ورقة على الباب', text: 'متخبطش.\nالباب ده مش هيفتح. اللي جرب قبلك سمع نفس الخبط اللي انت سمعته.\nبس هو سمع كمان صوت ماية.' } });
 }
 
+alleyDetail();
+
 /* ---------------- blank facades between houses ---------------- */
 function fillWall(side, z0, z1) {
   const sgn = side === 'R' ? 1 : -1;
@@ -676,13 +993,15 @@ const HOME = { x0: -3, x1: 3, z0: 24, z1: 31, h: 2.9 };
     grain(gg, ss, 1400, 0.14);
   }, 1, 1);
   const photoMat2 = new THREE.MeshStandardMaterial({ map: photoTex2, roughness: 0.85 });
-  [[-0.5, 1.55], [0.15, 1.62], [0.75, 1.5]].forEach(([px, py], i) => {
+  [[-0.52, 1.62], [0.0, 1.72], [0.52, 1.60]].forEach(([px, py]) => {
     const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), photoMat2);
-    ph.position.set(px, py, 24.16);
+    ph.position.set(px, py, 30.83);
+    ph.rotation.y = Math.PI;
     g.add(ph);
   });
   const photoNote = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), photoMat2);
-  photoNote.position.set(-0.5, 1.55, 24.15);
+  photoNote.position.set(-0.52, 1.62, 30.80);
+  photoNote.rotation.y = Math.PI;
   g.add(photoNote);
   interactables.push({ kind: 'note', mesh: photoNote, houseId: 'home', data: { id: 'heda', key: true, title: 'صور هدى', variant: true,
     text: 'صور هدى من سنة ٢٠١٩ لسنة ٢٠٢٥.\nفي كل صورة، في الخلفية، نفس البنت. واقفة في نفس المكان.\nمش هدى. ومحدش في الحارة عارفها.',
@@ -936,7 +1255,7 @@ function playIntro() {
     moon.intensity = 1.9;
     lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
     rubble.visible = false; hand.visible = false;
-    toast('حارة البئر. البيت اللي وراك بيتك.', 3600);
+    toast('حارة البئر. البيت الذي خلفك هو بيتك.', 3600);
   });
 }
 
@@ -1123,7 +1442,7 @@ function showNote(title, text) {
 el.noteClose.addEventListener('click', () => { el.noteScreen.classList.add('hide'); paused = false; });
 el.bookClose.addEventListener('click', () => { el.bookScreen.classList.add('hide'); paused = false; });
 el.book.addEventListener('click', () => {
-  if (!bookEntries.length) { toast('الدفتر فاضي'); return; }
+  if (!bookEntries.length) { toast('الدفتر فارغ'); return; }
   el.bookBody.textContent = '';
   bookEntries.forEach(e => {
     const t = document.createElement('div');
@@ -1197,7 +1516,7 @@ function updateTarget() {
         el.act.textContent = it.locked ? 'مقفول' : (it.open ? 'اقفل' : 'افتح');
         el.prompt.textContent = it.locked ? 'الباب مقفول' : (it.open ? '' : 'باب');
       } else {
-        el.act.textContent = 'اقرا';
+        el.act.textContent = 'اقرأ';
         el.prompt.textContent = 'ورقة';
       }
     }
@@ -1350,7 +1669,7 @@ function cityWorse() {
   }
   if (worseStep === 3) audio.whisper(0.3);
   if (worseStep >= 5) { showGhost(player.pos.x, player.pos.z - 6, 0.85); audio.thump(36, 0.35, 2); }
-  toast(worseStep === 1 ? 'الشارع بقى أضلم' : (worseStep === 2 ? 'في حاجة قربت' : 'مفيش حاجة بتستنى'), 2600);
+  toast(worseStep === 1 ? 'أصبح الشارع أظلم' : (worseStep === 2 ? 'ثمة شيء يقترب' : 'لا شيء ينتظر'), 2600);
 }
 
 /* loud movement pulls it toward you */
@@ -1518,6 +1837,17 @@ window.__dbg = {
   readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
   ghostAt(x, z) { showGhost(x, z, 0.9); },
   playIntro, openChoice, playEnding,
+  skipCine() {
+    cine.active = false; cine.shot = 0; cine.t = 0;
+    elCine.classList.add('hidden'); elCine.classList.add('out');
+    el.hud.classList.remove('cine');
+    stopVoice();
+    scene.fog.density = 0.032;
+    scene.getObjectByProperty('type', 'AmbientLight').intensity = 2.6;
+    moon.intensity = 1.9;
+    lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
+    paused = false;
+  },
   flags: () => ({ hasKey, hasTape, hasRecord, fullName, wellDone }),
   openHouse(id) { const d = doors.find(d => d.house && d.house.id === id); if (d && !d.open) toggleDoor(d); },
   get target() { return target; },
