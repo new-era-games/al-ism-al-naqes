@@ -1653,6 +1653,26 @@ const audio = {
     try { src.start(); } catch (e) { return; }
     this.water.node = g; this.water.src = src; this.water.lp = lp;
   },
+  tone: { node: null, src: null, lp: null },
+  startTone() {
+    if (!this.ctx || this.tone.node) return;
+    const len = Math.floor(this.ctx.sampleRate * 2);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240; lp.Q.value = 0.9;
+    const g = this.ctx.createGain(); g.gain.value = 0;
+    src.connect(lp); lp.connect(g); g.connect(this.master);
+    try { src.start(); } catch (e) { return; }
+    this.tone.node = g; this.tone.src = src; this.tone.lp = lp;
+  },
+  setRoom(v, hz) {
+    if (!this.tone.node) return;
+    const t = this.ctx.currentTime;
+    this.tone.node.gain.setTargetAtTime(Math.max(0, Math.min(0.09, v)), t, 0.6);
+    if (hz) this.tone.lp.frequency.setTargetAtTime(hz, t, 0.8);
+  },
   setWater(v) {
     if (!this.water.node) return;
     const t = this.ctx.currentTime;
@@ -1700,7 +1720,12 @@ const audio = {
     setTimeout(() => this.thump(84, 0.16 * gain, 0.14), 170);
     setTimeout(() => this.thump(88, 0.12 * gain, 0.12), 330);
   },
-  step() { this.burst({ dur: 0.14, type: 'lowpass', freq: 380, q: 0.7, gain: 0.055, pan: (Math.random() - 0.5) * 0.4 }); },
+  step(surface) {
+    const pan = (Math.random() - 0.5) * 0.4;
+    if (surface === 'stone') this.burst({ dur: 0.1, type: 'bandpass', freq: 1050, q: 1.5, gain: 0.038, pan });
+    else if (surface === 'wood') this.burst({ dur: 0.16, type: 'bandpass', freq: 260, q: 1.1, gain: 0.06, pan });
+    else this.burst({ dur: 0.14, type: 'lowpass', freq: 380, q: 0.7, gain: 0.055, pan });
+  },
   page() { this.burst({ dur: 0.3, type: 'highpass', freq: 2200, q: 0.6, gain: 0.06 }); },
   drip(gain = 0.6) {
     this.thump(1100, 0.03 * gain, 0.09);
@@ -2040,6 +2065,15 @@ function reactToNoise() {
   }
 }
 
+function currentRoom() {
+  for (const id of Object.keys(houses)) {
+    const H = houses[id];
+    const x0 = Math.min(H.xFront, H.xBack), x1 = Math.max(H.xFront, H.xBack);
+    if (player.pos.x > x0 && player.pos.x < x1 && player.pos.z > H.z0 && player.pos.z < H.z1) return H;
+  }
+  return null;
+}
+
 function update(dt, dtT) {
   if (cine.active) { updateCine(dtT); return; }
   let mx = joy.dx, mz = -joy.dy;
@@ -2062,7 +2096,7 @@ function update(dt, dtT) {
     tx = v.x * player.speed; tz = v.z * player.speed;
     player.bob += dt * 8.5;
     stepAccum += dt;
-    if (stepAccum > (running ? 0.34 : 0.5)) { stepAccum = 0; audio.step(); }
+    if (stepAccum > (running ? 0.34 : 0.5)) { stepAccum = 0; audio.step(currentRoom() ? 'stone' : 'tile'); }
   }
   // ramp instead of snap: the thumb has weight, so the feet do too
   const ramp = 1 - Math.exp(-11 * dt);
@@ -2073,12 +2107,14 @@ function update(dt, dtT) {
     player.pos.z += player.vel.z * dt;
     resolve(player.pos);
   }
-  // the closer to the well, the clearer the water under the tiles
+  // the closer to the well, the clearer the water under the tiles; indoors it is muffled
+  const room = currentRoom();
   if (audio.water.node) {
     const dw = Math.hypot(player.pos.x - WELL.x, player.pos.z - WELL.z);
     const near = Math.max(0, 1 - dw / 26);
-    audio.setWater(0.05 + near * near * 0.28);
+    audio.setWater((0.05 + near * near * 0.28) * (room ? 0.5 : 1));
   }
+  if (audio.tone.node) audio.setRoom(room ? 1 : 0, room ? 150 + (room.id.charCodeAt(1) % 5) * 11 : 240);
   camera.position.set(player.pos.x, 1.62 + Math.sin(player.bob) * 0.012, player.pos.z);
   const follow = 1 - Math.exp(-24 * dt);
   player.camYaw += (player.yaw - player.camYaw) * follow;
@@ -2179,7 +2215,7 @@ window.addEventListener('orientationchange', () => setTimeout(fitCamera, 260));
 document.getElementById('startBtn').addEventListener('click', () => {
   el.intro.classList.add('hide');
   el.hud.classList.remove('hidden');
-  audio.init(); audio.resume(); audio.startWater();
+  audio.init(); audio.resume(); audio.startWater(); audio.startTone();
   preloadClips();
   playIntro();
 });
@@ -2203,7 +2239,7 @@ frame();
 
 /* ---------------- debug hooks (for visual checks) ---------------- */
 window.__dbg = {
-  player, camera, houses, notes, doors, scene,
+  player, camera, houses, notes, doors, scene, audio,
   go(x, z, yaw, pitch) { player.pos.x = x; player.pos.z = z; if (yaw !== undefined) player.yaw = yaw; if (pitch !== undefined) player.pitch = pitch; player.camYaw = player.yaw; player.camPitch = player.pitch; player.vel.x = 0; player.vel.z = 0; },
   readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hide'); paused = false; },
   readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
