@@ -236,7 +236,7 @@ const M = {
   wallC: new THREE.MeshStandardMaterial({ map: wallC, bumpMap: wallC, bumpScale: 0.16, roughnessMap: wallC, roughness: 1.0 }),
   street: new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.09, roughness: 0.92, color: 0x8f8b84 }),
   tile: new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.05, roughness: 0.62 }),
-  concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.95 }),
+  concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.95, color: 0x6a655d }),
   wood: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.85 }),
   woodOld: new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.9 }),
   metal: new THREE.MeshStandardMaterial({ color: 0x4a4a46, roughness: 0.45, metalness: 0.7 }),
@@ -301,17 +301,17 @@ const figureTex = makeTex(128, (g, s) => {
 const figureMat = new THREE.MeshBasicMaterial({ map: figureTex, transparent: true, opacity: 0.9, depthWrite: false });
 
 /* ---------------- the street ---------------- */
-const ROAD_HALF = 4, WALK_EDGE = 6.4, FRONT = 6.5, STREET_Z0 = -36, STREET_Z1 = 32;
+const ROAD_HALF = 1.95, WALK_EDGE = 2.55, FRONT = 2.6, STREET_Z0 = -36, STREET_Z1 = 32;
+// the one value that sets how dark the whole game is; lift it if he cannot see on his phone
+const AMBIENT_FLOOR = 2.6;
 
-const road = plane(ROAD_HALF * 2, STREET_Z1 - STREET_Z0, M.street, 0, 0.001, (STREET_Z0 + STREET_Z1) / 2, -Math.PI / 2);
+// no road and no kerbs: one worn tiled floor wall to wall, the way a حارة is
+const road = plane(FRONT * 2 - 0.3, STREET_Z1 - STREET_Z0, M.tile, 0, 0.001, (STREET_Z0 + STREET_Z1) / 2, -Math.PI / 2);
 world.add(road);
-// kerbs and pavements
+// a gutter line where the floor meets each wall
 [-1, 1].forEach(sgn => {
-  const walkW = WALK_EDGE - ROAD_HALF;
-  const walk = box(walkW, 0.16, STREET_Z1 - STREET_Z0, M.concrete, sgn * (ROAD_HALF + walkW / 2), 0.08, (STREET_Z0 + STREET_Z1) / 2, false);
-  world.add(walk);
-  const kerb = box(0.16, 0.2, STREET_Z1 - STREET_Z0, M.concrete, sgn * (ROAD_HALF + 0.08), 0.1, (STREET_Z0 + STREET_Z1) / 2, false);
-  world.add(kerb);
+  const gutter = plane(0.22, STREET_Z1 - STREET_Z0, M.street, sgn * (FRONT - 0.28), 0.0025, (STREET_Z0 + STREET_Z1) / 2, -Math.PI / 2);
+  world.add(gutter);
 });
 // the road surface itself: worn patches and old repairs, no markings
 const patchMat = new THREE.MeshStandardMaterial({ color: 0x121110, roughness: 1, transparent: true, opacity: 0.5 });
@@ -528,24 +528,33 @@ function readNote(n) {
 
 /* ---------------- street lamps ---------------- */
 const lamps = [];
-[[-5.2, -28], [5.2, -16], [-5.2, -4], [5.2, 8], [-5.2, 20]].forEach(([x, z], i) => {
+[[-1, -28], [1, -16], [-1, -4], [1, 8], [-1, 20]].forEach(([side, z], i) => {
+  const sgn = side;
+  const px = sgn * (FRONT - 0.3);
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
+  g.position.set(px, 0, z);
   world.add(g);
-  g.add(box(0.12, 5.2, 0.12, M.metal, 0, 2.6, 0));
-  const arm = box(0.08, 0.08, 1.0, M.metal, 0, 5.1, x > 0 ? -0.45 : 0.45);
-  g.add(arm);
-  const headMat = new THREE.MeshStandardMaterial({ color: 0x1a1a16, roughness: 0.7, emissive: 0xffb060, emissiveIntensity: 1.4 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), headMat);
-  head.position.set(0, 5.0, x > 0 ? -0.9 : 0.9);
+  // the post, bolted to the wall
+  g.add(box(0.1, 5.0, 0.1, M.metal, 0, 2.5, 0));
+  for (const y of [1.0, 2.4, 3.8]) g.add(box(0.22, 0.05, 0.05, M.metal, -sgn * 0.11, y, 0, false));
+  // the arm reaches out over the alley, and the shade hangs from it
+  const armLen = 0.85;
+  g.add(box(armLen, 0.06, 0.06, M.metal, -sgn * armLen / 2, 4.95, 0, false));
+  const hx = -sgn * armLen;
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.2, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x181814, roughness: 0.8, metalness: 0.4, side: THREE.DoubleSide }));
+  shade.position.set(hx, 4.86, 0);
+  g.add(shade);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x2a2418, roughness: 0.6, emissive: 0xffb060, emissiveIntensity: 1.4 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), headMat);
+  head.position.set(hx, 4.76, 0);
   g.add(head);
-  const light = new THREE.PointLight(0xffa757, 34, 26, 1.35);
-  light.position.copy(head.position);
+  const light = new THREE.PointLight(0xffa757, 22, 15, 1.45);
+  light.position.set(hx, 4.7, 0);
   light.castShadow = i === 2;
   light.shadow.mapSize.set(512, 512);
   light.shadow.bias = -0.002;
   g.add(light);
-  lamps.push({ group: g, light, headMat, base: 34 });
+  lamps.push({ group: g, light, headMat, base: 22 });
 });
 
 /* ---------------- alley detail ---------------- */
@@ -938,7 +947,7 @@ fillWall('R', -36, -21.5); fillWall('R', -14.5, -9.5); fillWall('R', 9.5, 24);
 fillWall('L', -36, -17.5); fillWall('L', -10.5, -5.5); fillWall('L', 1.5, 6.5); fillWall('L', 13.5, 24);
 
 /* ---------------- the player's own house ---------------- */
-const HOME = { x0: -3, x1: 3, z0: 24, z1: 31, h: 2.9 };
+const HOME = { x0: -2.2, x1: 2.2, z0: 24, z1: 31, h: 2.9 };
 {
   const { x0, x1, z0, z1, h } = HOME;
   const g = new THREE.Group();
@@ -975,7 +984,7 @@ const HOME = { x0: -3, x1: 3, z0: 24, z1: 31, h: 2.9 };
   interactables.push(homeDoor);
   doors.push(homeDoor);
 
-  propBed(g, -1.7, 28.4, Math.PI / 2, 1.15, 2.0);
+  propBed(g, -1.25, 28.4, Math.PI / 2, 1.0, 2.0);
   propTable(g, 1.3, 0, 29.2, 0.9, 0.55, 0.72);
   propChair(g, 1.3, 28.3, Math.PI, 1.0);
   // هدى's photos, pinned on the wall
@@ -1247,11 +1256,11 @@ function playIntro() {
   hand.visible = false; hand.position.y = -1.3;
   lamps.forEach(l => { l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.05; });
   scene.fog.density = 0.075;
-  scene.getObjectByProperty('type', 'AmbientLight').intensity = 6.4;
+  scene.getObjectByProperty('type', 'AmbientLight').intensity = AMBIENT_FLOOR + 3.8;
   moon.intensity = 4.6;
   playCine(introShots, () => {
     scene.fog.density = 0.032;
-    scene.getObjectByProperty('type', 'AmbientLight').intensity = 2.6;
+    scene.getObjectByProperty('type', 'AmbientLight').intensity = AMBIENT_FLOOR;
     moon.intensity = 1.9;
     lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
     rubble.visible = false; hand.visible = false;
@@ -1470,7 +1479,7 @@ function checkProgress() {
 }
 
 /* ---------------- lights ---------------- */
-scene.add(new THREE.AmbientLight(0x33445a, 2.6));
+scene.add(new THREE.AmbientLight(0x33445a, AMBIENT_FLOOR));
 const moon = new THREE.DirectionalLight(0x7d9bc4, 1.9);
 moon.position.set(-10, 16, -12);
 scene.add(moon);
@@ -1519,6 +1528,10 @@ function updateTarget() {
         el.act.textContent = 'اقرأ';
         el.prompt.textContent = 'ورقة';
       }
+    } else {
+      // nothing in reach: no stale word left on the button
+      el.act.textContent = '';
+      el.prompt.textContent = '';
     }
   }
 }
@@ -1843,7 +1856,7 @@ window.__dbg = {
     el.hud.classList.remove('cine');
     stopVoice();
     scene.fog.density = 0.032;
-    scene.getObjectByProperty('type', 'AmbientLight').intensity = 2.6;
+    scene.getObjectByProperty('type', 'AmbientLight').intensity = AMBIENT_FLOOR;
     moon.intensity = 1.9;
     lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
     paused = false;
