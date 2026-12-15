@@ -928,12 +928,12 @@ function playIntro() {
   hand.visible = false; hand.position.y = -1.3;
   lamps.forEach(l => { l.light.intensity = 0.02; l.headMat.emissiveIntensity = 0.05; });
   scene.fog.density = 0.075;
-  scene.getObjectByProperty('type', 'AmbientLight').intensity = 5.2;
-  moon.intensity = 4.0;
+  scene.getObjectByProperty('type', 'AmbientLight').intensity = 6.4;
+  moon.intensity = 4.6;
   playCine(introShots, () => {
     scene.fog.density = 0.032;
-    scene.getObjectByProperty('type', 'AmbientLight').intensity = 1.7;
-    moon.intensity = 1.15;
+    scene.getObjectByProperty('type', 'AmbientLight').intensity = 2.6;
+    moon.intensity = 1.9;
     lamps.forEach(l => { l.light.intensity = l.base; l.headMat.emissiveIntensity = 1.4; });
     rubble.visible = false; hand.visible = false;
     toast('حارة البئر. البيت اللي وراك بيتك.', 3600);
@@ -1151,8 +1151,8 @@ function checkProgress() {
 }
 
 /* ---------------- lights ---------------- */
-scene.add(new THREE.AmbientLight(0x2b3a4d, 1.7));
-const moon = new THREE.DirectionalLight(0x6f8db5, 1.15);
+scene.add(new THREE.AmbientLight(0x33445a, 2.6));
+const moon = new THREE.DirectionalLight(0x7d9bc4, 1.9);
 moon.position.set(-10, 16, -12);
 scene.add(moon);
 const bounce = new THREE.PointLight(0x6d8399, 3.2, 4.0, 1.8);
