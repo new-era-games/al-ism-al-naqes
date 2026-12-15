@@ -2,7 +2,7 @@
    Rule: while online you always get the newest build (network first for the page,
    the game script and the HTML). When the network is gone you get the last good
    copy. Bump VERSION whenever the shipped assets change so old copies are purged. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'al-ism-al-naqes-' + VERSION;
 const ASSETS = [
   './',
@@ -16,7 +16,8 @@ const ASSETS = [
   './voice/voice/v3.b64',
   './voice/voice/v4.b64',
   './voice/voice/v5.b64',
-  './voice/voice/ar1.b64',
+  './voice/voice/oldman.b64',
+  './voice/voice/huda.b64',
 ];
 
 self.addEventListener('install', (e) => {
