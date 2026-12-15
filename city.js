@@ -745,26 +745,45 @@ function hideGhost() { ghost.visible = false; ghostState.active = false; }
 
 /* ---------------- in-engine cutscenes ---------------- */
 const cine = { active: false, shot: 0, t: 0, shots: [], onEnd: null };
-const VOICE = ['audio/v1.wav', 'audio/v2.wav', 'audio/v3.wav', 'audio/v4.wav', 'audio/v5.wav'];
+const VOICE = ['voice/voice/v1.b64', 'voice/voice/v2.b64', 'voice/voice/v3.b64', 'voice/voice/v4.b64', 'voice/voice/v5.b64'];
+const ARABIC = 'voice/voice/ar1.b64';
 let voiceEl = null;
-function playVoice(i) {
-  stopVoice();
-  if (i === undefined || i === null || audio.muted) return;
-  try {
-    voiceEl = new Audio(VOICE[i]);
-    voiceEl.volume = 0.95;
-    voiceEl.play().catch(() => {});
-  } catch (e) {}
+const clipCache = {};
+
+/* the voice files ship as text so they can live in the repo; decoded here once */
+async function loadClip(path) {
+  if (clipCache[path]) return clipCache[path];
+  const r = await fetch(path);
+  if (!r.ok) throw new Error('clip ' + r.status);
+  const b64 = (await r.text()).replace(/\s+/g, '');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+  clipCache[path] = url;
+  return url;
 }
-function playArabic() {
+function preloadClips() {
+  VOICE.concat([ARABIC]).forEach(p => { loadClip(p).catch(() => {}); });
+}
+function playClip(path) {
   stopVoice();
   if (audio.muted) return;
-  try {
-    voiceEl = new Audio('audio/ar1.wav');
-    voiceEl.volume = 0.95;
-    voiceEl.play().catch(() => {});
-  } catch (e) {}
+  const go = (url) => {
+    try {
+      voiceEl = new Audio(url);
+      voiceEl.volume = 0.95;
+      voiceEl.play().catch(() => {});
+    } catch (e) {}
+  };
+  if (clipCache[path]) go(clipCache[path]);
+  else loadClip(path).then(go).catch(() => {});
 }
+function playVoice(i) {
+  if (i === undefined || i === null) return;
+  playClip(VOICE[i]);
+}
+function playArabic() { playClip(ARABIC); }
 function stopVoice() {
   if (voiceEl) { try { voiceEl.pause(); voiceEl.currentTime = 0; } catch (e) {} voiceEl = null; }
 }
@@ -1470,6 +1489,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
   el.intro.classList.add('hide');
   el.hud.classList.remove('hidden');
   audio.init(); audio.resume();
+  preloadClips();
   playIntro();
 });
 el.mute.addEventListener('click', () => {
