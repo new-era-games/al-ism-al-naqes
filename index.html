@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>الاسم الناقص</title>
+<style>
+  :root{
+    --ink:#e8e2d6;
+    --dim:rgba(232,226,214,.55);
+    --faint:rgba(232,226,214,.22);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{
+    margin:0;padding:0;height:100%;width:100%;
+    background:#000;color:var(--ink);
+    overflow:hidden;
+    touch-action:none;
+    -webkit-user-select:none;user-select:none;
+    font-family:"Noto Kufi Arabic","Droid Arabic Kufi","Noto Naskh Arabic",system-ui,"Segoe UI",Tahoma,Arial,sans-serif;
+    overscroll-behavior:none;
+  }
+  #game{position:fixed;inset:0}
+  #game canvas{display:block;width:100%;height:100%}
+
+  /* --- film layers --- */
+  #vignette{
+    position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:
+      radial-gradient(120% 90% at 50% 45%, rgba(0,0,0,0) 38%, rgba(0,0,0,.55) 72%, rgba(0,0,0,.94) 100%),
+      linear-gradient(rgba(10,14,20,.18), rgba(0,0,0,.30));
+  }
+  #grain{
+    position:fixed;inset:-10%;pointer-events:none;z-index:4;
+    opacity:.10;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:220px 220px;
+    animation:grainShift .55s steps(4) infinite;
+    will-change:transform,background-position;
+  }
+  @keyframes grainShift{
+    0%{background-position:0 0}
+    25%{background-position:-30px 18px}
+    50%{background-position:22px -26px}
+    75%{background-position:-14px -12px}
+    100%{background-position:0 0}
+  }
+  #flash{
+    position:fixed;inset:0;pointer-events:none;z-index:5;background:#000;opacity:0;
+    transition:opacity .9s linear;
+  }
+
+  /* --- hud --- */
+  #hud{position:fixed;inset:0;z-index:6;pointer-events:none}
+  #topbar{
+    position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);
+    left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+    direction:rtl;
+  }
+  .pill{
+    font-size:13px;line-height:1.1;letter-spacing:.2px;
+    padding:8px 12px;border-radius:999px;
+    background:rgba(8,10,12,.42);
+    border:1px solid rgba(232,226,214,.10);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    color:var(--dim);
+    text-shadow:0 1px 2px rgba(0,0,0,.8);
+  }
+  .pill b{color:var(--ink);font-weight:600}
+  #missedPill{color:rgba(226,180,160,.72)}
+  #missedPill b{color:#e9b7a6}
+
+  #cross{
+    position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;
+    opacity:.5;transition:opacity .2s,transform .2s;
+  }
+  #cross:before,#cross:after{
+    content:"";position:absolute;background:rgba(232,226,214,.75);border-radius:2px;
+  }
+  #cross:before{left:50%;top:0;width:1.5px;height:100%;margin-left:-.75px}
+  #cross:after{top:50%;left:0;height:1.5px;width:100%;margin-top:-.75px}
+  #cross.on{opacity:1;transform:scale(1.35)}
+  #cross.on:before,#cross.on:after{background:#f0d6b0}
+
+  #prompt{
+    position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 168px);
+    text-align:center;font-size:14px;color:rgba(240,214,176,.92);
+    opacity:0;transition:opacity .22s;text-shadow:0 2px 10px #000;
+  }
+  #prompt.on{opacity:1}
+
+  #toast{
+    position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 74px);
+    text-align:center;font-size:13.5px;color:rgba(226,196,160,.85);
+    opacity:0;transition:opacity .6s;text-shadow:0 2px 12px #000;padding:0 24px;
+  }
+  #toast.on{opacity:1}
+  #act{
+    position:absolute;right:22px;bottom:calc(env(safe-area-inset-bottom,0px) + 46px);
+    width:96px;height:96px;border-radius:50%;
+    border:1px solid rgba(240,214,176,.30);
+    background:radial-gradient(circle at 50% 40%, rgba(60,44,30,.55), rgba(10,10,12,.55));
+    color:rgba(232,226,214,.55);
+    font-family:inherit;font-size:16px;font-weight:600;
+    pointer-events:auto;
+    opacity:.28;transition:opacity .18s,transform .12s,border-color .18s;
+    backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+    touch-action:none;
+  }
+  #act.on{opacity:1;border-color:rgba(240,214,176,.8);color:#f3e3c8;
+    box-shadow:0 0 26px rgba(240,190,130,.22), inset 0 0 22px rgba(240,190,130,.10)}
+  #act:active{transform:scale(.94)}
+
+  #joyBase{
+    position:absolute;width:112px;height:112px;border-radius:50%;
+    border:1px solid rgba(232,226,214,.14);background:rgba(10,12,14,.22);
+    margin:-56px 0 0 -56px;opacity:0;transition:opacity .16s;pointer-events:none;
+  }
+  #joyBase.on{opacity:1}
+  #joyKnob{
+    position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
+    border-radius:50%;background:rgba(232,226,214,.16);border:1px solid rgba(232,226,214,.22);
+  }
+
+  /* --- overlays --- */
+  .screen{
+    position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;
+    padding:32px 26px calc(env(safe-area-inset-bottom,0px) + 32px);
+    background:radial-gradient(120% 90% at 50% 40%, #0b0e12 0%, #050607 60%, #000 100%);
+    transition:opacity .8s ease;
+  }
+  .screen.hide{opacity:0;pointer-events:none}
+  .screen h1{
+    font-size:44px;margin:0 0 6px;font-weight:600;letter-spacing:.5px;
+    color:#efe7d8;text-shadow:0 0 40px rgba(240,190,130,.18);
+  }
+  .screen .sub{font-size:15px;line-height:1.9;color:var(--dim);margin:0 0 26px;max-width:320px}
+  .screen .hint{font-size:12.5px;line-height:2;color:var(--faint);margin:0 0 30px;max-width:300px}
+  .screen button{
+    font-family:inherit;font-size:17px;font-weight:600;color:#0c0c0e;
+    background:linear-gradient(180deg,#e9dcc3,#c9b795);
+    border:0;border-radius:999px;padding:15px 46px;
+    box-shadow:0 10px 30px rgba(0,0,0,.6);
+    pointer-events:auto;
+  }
+  .screen button:active{transform:scale(.97)}
+  #nightEnd h1{font-size:34px}
+  #nightEnd .sub{color:rgba(226,180,160,.75)}
+  .kicker{font-size:12px;letter-spacing:0;color:rgba(232,226,214,.3);margin-bottom:14px}
+  #mute{
+    position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+    z-index:11;width:38px;height:38px;border-radius:50%;
+    border:1px solid rgba(232,226,214,.12);background:rgba(8,10,12,.4);
+    color:rgba(232,226,214,.45);font-size:15px;font-family:inherit;
+    pointer-events:auto;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  #book{
+    font-family:inherit;font-size:12.5px;color:rgba(232,226,214,.6);
+    background:rgba(8,10,12,.42);border:1px solid rgba(232,226,214,.10);
+    border-radius:999px;padding:7px 14px;pointer-events:auto;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  #book.off{opacity:0;pointer-events:none}
+  .tbtns{display:flex;gap:8px;align-items:center}
+  #gear{
+    width:34px;height:34px;border-radius:50%;font-size:15px;font-family:inherit;
+    color:rgba(232,226,214,.6);background:rgba(8,10,12,.42);
+    border:1px solid rgba(232,226,214,.10);pointer-events:auto;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  #gear{pointer-events:auto}
+  #cine{
+    position:fixed;inset:0;z-index:25;pointer-events:none;
+    display:flex;align-items:flex-end;justify-content:center;
+    background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 62%,rgba(0,0,0,.75) 100%);
+    transition:opacity .9s ease;
+  }
+  #cine.out{opacity:0}
+  #cineText{
+    font-size:17px;line-height:2;color:#ded6c6;text-align:center;
+    padding:0 34px calc(env(safe-area-inset-bottom,0px) + 46px);
+    text-shadow:0 2px 18px #000,0 0 40px rgba(0,0,0,.9);
+    opacity:0;transition:opacity .8s ease;max-width:620px;
+  }
+  #cineText.on{opacity:1}
+  #cineText b{display:block;font-size:12.5px;color:rgba(222,214,198,.5);margin-bottom:10px;font-weight:400}
+  .choiceRow{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+  .setRow{display:flex;align-items:center;gap:14px;justify-content:flex-start;
+    font-size:14px;color:rgba(232,226,214,.8);margin:6px 0 14px;direction:rtl}
+  .setRow input[type=range]{flex:1;accent-color:#c9b795;height:26px}
+  .setRow b{min-width:44px;text-align:left;color:#e9dcc3;font-weight:600}
+  .notePaper{
+    max-width:min(560px,92vw);max-height:82vh;overflow:auto;
+    background:linear-gradient(180deg,#1a1814,#121110);
+    border:1px solid rgba(232,226,214,.12);border-radius:14px;
+    padding:26px 24px 20px;text-align:right;
+    box-shadow:0 30px 80px rgba(0,0,0,.8);
+  }
+  .notePaper.wide{max-width:min(680px,94vw)}
+  .noteTitle{font-size:13px;color:rgba(226,196,160,.75);margin-bottom:12px}
+  .noteBody{font-size:16px;line-height:2.15;color:#e2dccf;white-space:pre-wrap}
+  .noteBody .hintline{color:rgba(232,226,214,.45);font-size:13px}
+  .notePaper button{
+    margin-top:20px;font-family:inherit;font-size:14px;color:#0c0c0e;
+    background:linear-gradient(180deg,#e9dcc3,#c9b795);border:0;border-radius:999px;
+    padding:11px 34px;pointer-events:auto;
+  }
+  #bookScreen .noteBody{font-size:14.5px;line-height:2}
+  .hidden{display:none!important}
+
+  /* ---- landscape ---- */
+  @media (orientation: landscape){
+    .screen{padding:14px 46px}
+    .screen h1{font-size:30px;margin-bottom:0}
+    .screen .sub{font-size:12.5px;line-height:1.65;margin-bottom:12px;max-width:540px}
+    .screen .hint{font-size:11px;line-height:1.65;margin-bottom:14px;max-width:560px}
+    .screen button{padding:11px 36px;font-size:14.5px}
+    .kicker{font-size:10.5px;margin-bottom:4px}
+    #topbar{top:calc(env(safe-area-inset-top,0px) + 10px);
+      left:calc(env(safe-area-inset-left,0px) + 22px);
+      right:calc(env(safe-area-inset-right,0px) + 22px)}
+    .pill{font-size:12px;padding:6px 11px}
+    #toast{top:calc(env(safe-area-inset-top,0px) + 50px);font-size:12.5px}
+    #prompt{bottom:calc(env(safe-area-inset-bottom,0px) + 104px);font-size:13px}
+    #act{width:96px;height:96px;font-size:15px;
+      right:calc(env(safe-area-inset-right,0px) + 22px);
+      bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+      border-width:2px}
+    #mute{left:calc(env(safe-area-inset-left,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:32px;height:32px;font-size:13px}
+  }
+
+  /* ---- turn the phone ---- */
+  #rotate{
+    position:fixed;inset:0;z-index:30;display:none;
+    flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    background:radial-gradient(90% 120% at 50% 45%, #0a0d11 0%, #030405 70%, #000 100%);
+    color:rgba(232,226,214,.8);text-align:center;padding:28px;
+  }
+  body.portrait #rotate{display:flex}
+  #rotate .ico{width:46px;height:76px;border:1.5px solid rgba(232,226,214,.45);border-radius:9px;
+    animation:tilt 2.4s ease-in-out infinite;position:relative}
+  #rotate .ico:after{content:"";position:absolute;left:50%;bottom:6px;width:14px;height:1.5px;margin-left:-7px;background:rgba(232,226,214,.4);border-radius:2px}
+  @keyframes tilt{0%,40%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+  #rotate p{font-size:14px;margin:0;line-height:1.9;color:rgba(232,226,214,.62)}
+  #rotate span{font-size:12px;color:rgba(232,226,214,.35)}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="tbtns">
+      <button id="book" type="button">دفتر</button>
+      <button id="gear" type="button">⚙</button>
+    </div>
+  </div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="toast"></div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button id="act" type="button">افتح</button>
+</div>
+
+<button id="mute" type="button" aria-label="الصوت">♪</button>
+
+<div class="screen" id="intro">
+  <div class="kicker">لعبة رعب</div>
+  <h1>الاسم الناقص</h1>
+  <p class="sub">حارة البئر.<br>كل جيل بيدفع اسم، وكلهم بيسافروا.</p>
+  <p class="hint">اتحرك بالدراع الشمال · بص بالسحب على اليمين · دوس «افتح» عند الأبواب</p>
+  <button id="startBtn" type="button">ابدأ</button>
+</div>
+
+<div id="rotate">
+  <div class="ico"></div>
+  <p>لفّ الموبايل على الجانب<br><span>اللعبة بتتلعب بالعرض</span></p>
+</div>
+
+<div class="screen hidden" id="noteScreen">
+  <div class="notePaper">
+    <div class="noteTitle" id="noteTitle"></div>
+    <div class="noteBody" id="noteBody"></div>
+    <button id="noteClose" type="button">قفل</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="bookScreen">
+  <div class="notePaper wide">
+    <div class="noteTitle">الدفتر</div>
+    <div class="noteBody" id="bookBody"></div>
+    <button id="bookClose" type="button">قفل</button>
+  </div>
+</div>
+
+<div id="cine" class="hidden">
+  <div id="cineText"></div>
+</div>
+
+<div class="screen hidden" id="choice">
+  <div class="notePaper">
+    <div class="noteTitle">البئر</div>
+    <div class="noteBody" id="choiceBody">الماية تحت رجلك. والاسم في دماغك.<br>تقدر تقوله، أو تدفع اسمك.</div>
+    <div class="choiceRow">
+      <button id="sayName" type="button">انطق اسمها</button>
+      <button id="payName" type="button">ادفع اسمك</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="settings">
+  <div class="notePaper">
+    <div class="noteTitle">الإعدادات</div>
+    <div class="setRow">
+      <span>سرعة البص</span>
+      <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1">
+      <b id="sensVal">1.0×</b>
+    </div>
+    <div class="noteBody" style="font-size:13px;color:rgba(232,226,214,.5)">الدراع الشمال للحركة، وأي حتة على اليمين للبص.</div>
+    <button id="setClose" type="button">قفل</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="endScreen">
+  <h1 id="endTitle">الباب اللي اتقفل</h1>
+  <p class="sub" id="endSub"></p>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js" } }
+</script>
+<script type="module" src="./city.js"></script>
+</body>
+</html>
