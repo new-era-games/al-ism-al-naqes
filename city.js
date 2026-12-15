@@ -1427,6 +1427,31 @@ const HOME = { x0: -2.2, x1: 2.2, z0: 24, z1: 31, h: 2.9 };
   collider(-6.7, 6.7, -36.9, -36.3);
 }
 
+/* ---------------- the iron bar, leaning by his own door ---------------- */
+const barPick = new THREE.Group();
+{
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3b3a36, roughness: 0.6, metalness: 0.6 });
+  const shaft = box(0.055, 1.14, 0.055, iron, 0, 0.57, 0, false);
+  barPick.add(shaft);
+  const hook = box(0.055, 0.2, 0.13, iron, 0, 1.12, 0.04, false);
+  hook.rotation.x = -0.6;
+  barPick.add(hook);
+  const grip = box(0.072, 0.26, 0.072, new THREE.MeshStandardMaterial({ color: 0x231b13, roughness: 1 }), 0, 0.18, 0, false);
+  barPick.add(grip);
+  barPick.position.set(1.55, 0.02, 24.55);
+  barPick.rotation.set(-0.08, 0, 0.17);
+  world.add(barPick);
+  // the thing you aim at is bigger than the thing you see: a bar is thin on a phone
+  const barHit = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.34, 0.44),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  barHit.position.set(1.55, 0.62, 24.55);
+  world.add(barHit);
+  interactables.push({ kind: 'item', mesh: barHit, houseId: 'home', data: {
+    id: 'bar', title: 'عتلة حديد', act: 'خُد', prompt: 'عتلة',
+    text: 'عتلة حديد تقيلة، مسنونة من الطرف، متسندة على حيطة البيت من زمان.\nالحديد ده أقدم من البيت نفسه.',
+  } });
+}
+
 /* ---------------- the well under the alley ---------------- */
 const WELL = { x: 0, z: -25 };
 const wellG = new THREE.Group();
@@ -1719,6 +1744,7 @@ function openChoice() {
 function playEnding(kind) {
   elChoice.classList.add('hidden');
   stopVoice();
+  clearMonsters();
   const shots = [
     { dur: 5.0, p0: P(0, 1.7, -22.4), p1: P(0, 4.5, -26.5), l0: P(0, 0.2, -25), l1: P(0, 0.1, -25), text: kind === 'say' ? 'قلت اسمها في الحارة.' : 'قلت اسمك.' },
     { dur: 4.0, p0: P(0, 5.2, -27), p1: P(0, 6.2, -31), l0: P(0, 0.2, -25), l1: P(0, 0.2, -25), text: '' },
@@ -2012,8 +2038,8 @@ function updateTarget() {
         el.act.textContent = it.locked ? 'مقفول' : (it.open ? 'اقفل' : 'افتح');
         el.prompt.textContent = it.locked ? 'الباب مقفول' : (it.open ? '' : 'باب');
       } else {
-        el.act.textContent = 'اقرأ';
-        el.prompt.textContent = 'ورقة';
+        el.act.textContent = (it.data && it.data.act) ? it.data.act : 'اقرأ';
+        el.prompt.textContent = (it.data && it.data.prompt) ? it.data.prompt : 'ورقة';
       }
     } else {
       // nothing in reach: no stale word left on the button
@@ -2127,6 +2153,7 @@ function doAction() {
   if (!target) return;
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
   if (target.kind === 'door') toggleDoor(target);
+  else if (target.kind === 'item') takeBar(target);
   else readNote(target);
   updateTarget();
 }
@@ -2148,6 +2175,349 @@ function resolve(p) {
 }
 collider(3.1, 6.6, 23.9, 32);
 collider(-6.6, -3.1, 23.9, 32);
+
+/* ============================================================
+   الحديدة — the iron bar in his hand, and what comes up out
+   of the water under the tiles
+   ============================================================ */
+
+let hasBar = false, hp = 3, hurtCool = 0;
+const MAXHP = 3;
+
+/* the bar, seen from inside his own hand */
+const barIron = new THREE.MeshStandardMaterial({ color: 0x45413b, roughness: 0.5, metalness: 0.55, emissive: 0x0b0d10, emissiveIntensity: 1 });
+const barG = new THREE.Group();
+{
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.98, 0.058), barIron);
+  shaft.position.y = 0.22; barG.add(shaft);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.2, 0.13), barIron);
+  hook.position.set(0, 0.7, 0.035); hook.rotation.x = -0.5; barG.add(hook);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.24, 0.078), new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 1 }));
+  grip.position.y = -0.26; barG.add(grip);
+}
+barG.position.set(0.42, -0.5, -0.72);
+barG.rotation.set(-0.3, 0, -0.32);
+barG.visible = false;
+camera.add(barG);
+scene.add(camera);
+
+function updateHp() {
+  const h = document.getElementById('hp');
+  if (!h) return;
+  h.classList.toggle('on', hasBar);
+  h.innerHTML = '';
+  for (let i = 0; i < MAXHP; i++) {
+    const s = document.createElement('span');
+    s.className = i < hp ? 'full' : 'gone';
+    h.appendChild(s);
+  }
+}
+
+function flashScreen(a) {
+  const f = document.getElementById('flash');
+  if (!f) return;
+  f.style.transition = 'opacity .1s linear';
+  f.style.background = '#3d0f0a';
+  f.style.opacity = String(a);
+  clearTimeout(flashScreen._t);
+  flashScreen._t = setTimeout(() => {
+    f.style.transition = 'opacity .9s linear';
+    f.style.background = '#000';
+    f.style.opacity = '0';
+  }, 140);
+}
+
+/* ---- the swing ---- */
+const swing = { t: -1, hit: false };
+function swingBar() {
+  if (!hasBar || paused || cine.active || hp <= 0) return;
+  if (swing.t >= 0 && swing.t < 0.34) return;
+  swing.t = 0; swing.hit = false;
+  audio.burst({ dur: 0.22, type: 'bandpass', freq: 1500, q: 1.6, gain: 0.05, sweepTo: 620 });
+  if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+}
+function updateSwing(dtT) {
+  if (!hasBar) { barG.visible = false; return; }
+  barG.visible = true;
+  if (swing.t < 0) {
+    const b = Math.sin(player.bob) * 0.018;
+    barG.position.set(0.42, -0.5 + b, -0.72);
+    barG.rotation.set(-0.3, 0, -0.32);
+    return;
+  }
+  swing.t += dtT;
+  const k = Math.min(1, swing.t / 0.42);
+  const arc = Math.sin(k * Math.PI);
+  barG.position.set(0.42 - arc * 0.55, -0.5 + arc * 0.2, -0.72 - arc * 0.1);
+  barG.rotation.set(-0.3 - arc * 0.75, arc * 0.3, -0.32 + arc * 2.4);
+  if (!swing.hit && k > 0.3) { swing.hit = true; swingHit(); }
+  if (k >= 1) swing.t = -1;
+}
+function swingHit() {
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
+  let best = null, bestD = 9;
+  for (const m of monsters) {
+    if (m.dying > 0) continue;
+    const v = new THREE.Vector3(m.pos.x - camera.position.x, 0, m.pos.z - camera.position.z);
+    const d = v.length();
+    if (d > 2.45 || d < 0.01) continue;
+    if (v.normalize().dot(flat) < 0.45) continue;
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  if (!best) { audio.burst({ dur: 0.26, type: 'bandpass', freq: 460, q: 1.1, gain: 0.055 }); return; }
+  hitMonster(best);
+}
+function hitMonster(m) {
+  if (m.kind === 'watcher') {
+    audio.burst({ dur: 0.5, type: 'highpass', freq: 2600, q: 0.7, gain: 0.07 });
+    toast('الحديدة عدّت فيه. زي ما تكون ضربت هوا.', 2800);
+    return;
+  }
+  m.hp--; m.stun = 1.15;
+  const dx = m.pos.x - player.pos.x, dz = m.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+  m.pos.x += dx / d * 1.5; m.pos.z += dz / d * 1.5;
+  audio.thump(64, 0.3, 0.3);
+  audio.burst({ dur: 0.36, type: 'lowpass', freq: 620, q: 1.4, gain: 0.14 });
+  if (navigator.vibrate) { try { navigator.vibrate(18); } catch (e) {} }
+  if (m.hp <= 0) {
+    m.dying = 0.9;
+    audio.whisper(panOf(m.pos));
+    audio.thump(34, 0.3, 1.2);
+    toast('الحديدة نزلت فيه. وبعدها مفيش حاجة.', 2600);
+  } else {
+    toast('رجع خطوة. بس مش هيمشي كتير.', 2200);
+  }
+}
+
+/* ---- what comes up out of the water ---- */
+const monsters = [];
+let sightT = 0, sightDone = false, spawnT = 26, watcherSpawned = false, noSpawn = false;
+
+function monsterMesh(kind) {
+  const tall = kind === 'watcher';
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({
+    color: tall ? 0x121a1e : 0x27302f, roughness: tall ? 0.9 : 0.26, metalness: tall ? 0 : 0.2,
+    emissive: 0x070c0e, emissiveIntensity: 1,
+  });
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x161c1f, roughness: 0.8, metalness: 0.12, emissive: 0x0a1114, emissiveIntensity: 1 });
+  const H = tall ? 2.4 : 1.82;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(tall ? 0.3 : 0.4, tall ? 0.9 : 0.6, 0.26), cloth);
+  torso.position.y = H * 0.63; g.add(torso);
+  // shoulders, so it reads as a body and not a slab when it is close
+  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(tall ? 0.4 : 0.5, 0.15, 0.24), cloth);
+  shoulders.position.set(0, H * 0.77, 0.02); shoulders.rotation.x = -0.12; g.add(shoulders);
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.09), skin);
+  neck.position.set(0, H * 0.85, 0.02); g.add(neck);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.23, 0.2), skin);
+  head.position.set(0, H * 0.93, 0.07); head.rotation.x = 0.16; g.add(head);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: tall ? 0x9ec6cf : 0x8fb9c1 });
+  const e1 = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.015, 0.012), eyeMat);
+  e1.position.set(-0.045, H * 0.95, 0.14); g.add(e1);
+  const e2 = e1.clone(); e2.position.x = 0.045; g.add(e2);
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const len = tall ? 1.15 : 0.86;
+    const geo = new THREE.BoxGeometry(0.1, len, 0.11);
+    geo.translate(0, -len / 2 + 0.06, 0);
+    const arm = new THREE.Mesh(geo, skin);
+    arm.position.set(s * (tall ? 0.2 : 0.26), H * 0.62, 0);
+    g.add(arm); arms.push(arm);
+  }
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, H * 0.42, 0.14), cloth);
+    leg.position.set(s * 0.12, H * 0.21, 0);
+    g.add(leg);
+  }
+  g.userData.arms = arms;
+  return g;
+}
+
+function spawnMonster(kind, x, z) {
+  if (monsters.length >= 3) return null;
+  const g = monsterMesh(kind);
+  g.position.set(x, 0, z);
+  world.add(g);
+  const m = {
+    kind, g, pos: new THREE.Vector3(x, 0, z),
+    yaw: Math.atan2(player.pos.x - x, player.pos.z - z),
+    hp: kind === 'watcher' ? 99 : 2, speed: kind === 'watcher' ? 1.05 : 1.3,
+    t: Math.random() * 4, stun: 0, dying: 0, stepT: 0.3, alert: false,
+    home: new THREE.Vector3(x, 0, z), wander: null,
+  };
+  g.rotation.y = m.yaw;
+  monsters.push(m);
+  return m;
+}
+
+function clearMonsters() {
+  for (const m of monsters) world.remove(m.g);
+  monsters.length = 0;
+}
+
+function resolveMonster(p) {
+  const R = 0.34;
+  for (const b of colliders) {
+    const x0 = b.x0 - R, x1 = b.x1 + R, z0 = b.z0 - R, z1 = b.z1 + R;
+    if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+      const dl = p.x - x0, dr = x1 - p.x, db = p.z - z0, df = z1 - p.z;
+      const mn = Math.min(dl, dr, db, df);
+      if (mn === dl) p.x = x0; else if (mn === dr) p.x = x1;
+      else if (mn === db) p.z = z0; else p.z = z1;
+    }
+  }
+  p.x = Math.max(-12.6, Math.min(12.6, p.x));
+  p.z = Math.max(-36.2, Math.min(31.2, p.z));
+}
+
+function hurtPlayer(m) {
+  hp--; hurtCool = 2.0;
+  audio.thump(38, 0.42, 0.9);
+  audio.burst({ dur: 0.5, type: 'bandpass', freq: 900, q: 0.7, gain: 0.12 });
+  if (navigator.vibrate) { try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
+  flashScreen(0.5);
+  updateHp();
+  const dx = m.pos.x - player.pos.x, dz = m.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+  m.pos.x += dx / d * 2.4; m.pos.z += dz / d * 2.4;
+  m.stun = 2.6; m.alert = true;
+  if (hp > 0) toast('إيده لمستك. ابعد عنه.', 2400);
+  else knockOut();
+}
+
+function knockOut() {
+  const f = document.getElementById('flash');
+  if (f) { f.style.transition = 'opacity .5s linear'; f.style.background = '#000'; f.style.opacity = '1'; }
+  paused = true;
+  setTimeout(() => {
+    player.pos.set(0, 1.62, 27.2); player.yaw = 0; player.pitch = 0;
+    player.camYaw = 0; player.camPitch = 0; player.vel.x = 0; player.vel.z = 0;
+    hp = MAXHP; hurtCool = 3.5;
+    updateHp();
+    clearMonsters();
+    paused = false;
+    if (f) { f.style.transition = 'opacity 1.4s linear'; f.style.opacity = '0'; }
+    toast('صحيت على سريرك. الشارع سابك ترجع.', 3400);
+  }, 1500);
+}
+
+function updateMonsters(dtT) {
+  if (paused) return;
+  hurtCool = Math.max(0, hurtCool - dtT);
+  for (let i = monsters.length - 1; i >= 0; i--) {
+    const m = monsters[i];
+    const dx = player.pos.x - m.pos.x, dz = player.pos.z - m.pos.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    if (m.dying > 0) {
+      m.dying -= dtT;
+      const k = Math.max(0, m.dying) / 0.9;
+      m.g.position.y = -(1 - k) * 1.5;
+      m.g.scale.setScalar(0.55 + k * 0.45);
+      if (m.dying <= 0) { world.remove(m.g); monsters.splice(i, 1); }
+      continue;
+    }
+    if (dist > 30) { world.remove(m.g); monsters.splice(i, 1); continue; }
+
+    let spd = 0, vx = 0, vz = 0, moving = false;
+    if (m.stun > 0) {
+      m.stun -= dtT;
+    } else if (m.kind === 'watcher') {
+      const want = 7.5;
+      if (dist > want + 1.2) { vx = dx / dist; vz = dz / dist; moving = true; spd = 1.05; }
+      else if (dist < want - 2.5) { vx = -dx / dist; vz = -dz / dist; moving = true; spd = 0.95; }
+    } else if (m.alert || dist < 17) {
+      if (!m.alert) { m.alert = true; audio.whisper(panOf(m.pos)); }
+      if (dist > 1.45) { vx = dx / dist; vz = dz / dist; moving = true; spd = m.speed + Math.min(0.45, noise * 0.5); }
+    } else {
+      if (!m.wander || (Math.abs(m.pos.x - m.wander.x) < 0.7 && Math.abs(m.pos.z - m.wander.z) < 0.7)) {
+        m.wander = {
+          x: Math.max(-2.1, Math.min(2.1, m.home.x + (Math.random() - 0.5) * 2.4)),
+          z: Math.max(-34, Math.min(30, m.home.z + (Math.random() - 0.5) * 16)),
+        };
+      }
+      const wx = m.wander.x - m.pos.x, wz = m.wander.z - m.pos.z, wd = Math.hypot(wx, wz) || 1;
+      vx = wx / wd; vz = wz / wd; moving = true; spd = 0.45;
+    }
+
+    if (moving && spd > 0) {
+      const step = spd * dtT;
+      const bx = m.pos.x, bz = m.pos.z;
+      m.pos.x += vx * step; m.pos.z += vz * step;
+      resolveMonster(m.pos);
+      if (Math.hypot(m.pos.x - bx, m.pos.z - bz) < step * 0.35) {
+        m.pos.x = bx - vz * step; m.pos.z = bz + vx * step;
+        resolveMonster(m.pos);
+      }
+      m.t += dtT * (spd * 4.0 + 1.2);
+      m.stepT -= dtT;
+      if (m.stepT <= 0) {
+        m.stepT = m.kind === 'watcher' ? 0.95 : 0.62;
+        audio.burst({ dur: 0.3, type: 'lowpass', freq: 300, q: 0.8, gain: 0.05, pan: panOf(m.pos) });
+      }
+    } else {
+      m.t += dtT * 1.2;
+    }
+
+    m.g.position.x = m.pos.x; m.g.position.z = m.pos.z;
+    const face = Math.atan2(dx, dz);
+    m.yaw += Math.atan2(Math.sin(face - m.yaw), Math.cos(face - m.yaw)) * Math.min(1, dtT * 3.5);
+    m.g.rotation.y = m.yaw;
+    const sw = Math.sin(m.t);
+    m.g.position.y = Math.abs(Math.cos(m.t)) * 0.03;
+    m.g.rotation.z = sw * 0.05;
+    const arms = m.g.userData.arms;
+    if (arms) { arms[0].rotation.x = sw * 0.5; arms[1].rotation.x = -sw * 0.5; }
+
+    if (m.kind !== 'watcher' && dist < 1.55 && hurtCool <= 0 && m.stun <= 0) hurtPlayer(m);
+  }
+}
+
+function streetSpawnPoint(minD, maxD) {
+  for (let i = 0; i < 14; i++) {
+    const a = player.yaw + (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.9;
+    const d = minD + Math.random() * (maxD - minD);
+    const x = Math.max(-2.2, Math.min(2.2, player.pos.x - Math.sin(a) * d));
+    const z = Math.max(-35, Math.min(30.5, player.pos.z - Math.cos(a) * d));
+    if (Math.hypot(x - player.pos.x, z - player.pos.z) < minD * 0.8) continue;
+    return { x, z };
+  }
+  return null;
+}
+
+function takeBar(it) {
+  hasBar = true;
+  barPick.visible = false;
+  audio.burst({ dur: 0.4, type: 'bandpass', freq: 700, q: 1.4, gain: 0.09, sweepTo: 300 });
+  toast('خدت العتلة. الحديدة تقيلة في إيدك.', 3000);
+  updateHp();
+  const atkBtn = document.getElementById('atk');
+  if (atkBtn) atkBtn.classList.add('on');
+  const i = interactables.indexOf(it);
+  if (i >= 0) interactables.splice(i, 1);
+  const j = pickables.indexOf(it.mesh);
+  if (j >= 0) pickables.splice(j, 1);
+  target = null;
+  el.act.classList.remove('on'); el.prompt.classList.remove('on'); el.cross.classList.remove('on');
+}
+
+/* the attack button: a tap, never a drag, same as the action button */
+{
+  const atkBtn = document.getElementById('atk');
+  if (atkBtn) {
+    atkBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      atkBtn.classList.add('press');
+      swingBar();
+    }, { passive: false });
+    atkBtn.addEventListener('pointerup', (e) => { e.preventDefault(); atkBtn.classList.remove('press'); }, { passive: false });
+    atkBtn.addEventListener('pointercancel', () => atkBtn.classList.remove('press'));
+    atkBtn.addEventListener('lostpointercapture', () => atkBtn.classList.remove('press'));
+  }
+}
+window.addEventListener('keydown', (e) => {
+  const k = (e.key || '').toLowerCase();
+  if (k === ' ' || k === 'f') { if (hasBar) { e.preventDefault(); swingBar(); } }
+});
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
@@ -2312,6 +2682,43 @@ function update(dt, dtT) {
     const dx = player.pos.x - WELL.x, dz = player.pos.z - WELL.z;
     if (dx * dx + dz * dz < 12) { openChoice(); }
   }
+
+  // something comes up out of the water, and it is not a story any more
+  if (!paused && hp > 0 && !noSpawn) {
+    if (!sightDone) {
+      if (!currentRoom()) {
+        sightT += dtT;
+        if (sightT > 5) {
+          const p = streetSpawnPoint(11, 15);
+          if (p) {
+            const m = spawnMonster('drowned', p.x, p.z);
+            if (m) {
+              m.alert = true; m.speed = 1.15; sightDone = true;
+              toast('في حاجة واقفة في الشارع. مش بتتحرك. لسه.', 3400);
+              audio.whisper(0);
+            }
+          }
+        }
+      }
+    } else {
+      spawnT -= dtT;
+      if (spawnT <= 0) {
+        spawnT = 26 + Math.random() * 20;
+        const alive = monsters.filter(m => m.kind === 'drowned' && m.dying <= 0).length;
+        if (alive < 2 && !currentRoom()) {
+          const p = streetSpawnPoint(16, 24);
+          if (p) spawnMonster('drowned', p.x, p.z);
+        }
+      }
+    }
+    // the one the bar cannot touch: it only comes once the name is known
+    if (fullName && !watcherSpawned && !currentRoom()) {
+      const p = streetSpawnPoint(9, 12);
+      if (p) { spawnMonster('watcher', p.x, p.z); watcherSpawned = true; audio.whisper(0.2); }
+    }
+  }
+  updateMonsters(dtT);
+  updateSwing(dtT);
   updateTarget();
 }
 
@@ -2384,6 +2791,38 @@ window.__dbg = {
     return { calls: r.calls, tris: r.triangles, geoms: renderer.info.memory.geometries, texs: renderer.info.memory.textures, lights: scene.children.filter(o => o.isLight).length };
   },
   ghostAt(x, z) { showGhost(x, z, 0.9); },
+  hasBar: () => hasBar,
+  hp: () => hp,
+  giveBar() {
+    hasBar = true; barPick.visible = false; updateHp();
+    const b = document.getElementById('atk'); if (b) b.classList.add('on');
+    return true;
+  },
+  monsters: () => monsters.map(m => ({
+    kind: m.kind, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), hp: m.hp,
+    alert: m.alert, dying: +m.dying.toFixed(2), stun: +m.stun.toFixed(2),
+    dist: +Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z).toFixed(2),
+  })),
+  spawn(kind, x, z) { const m = spawnMonster(kind || 'drowned', x === undefined ? player.pos.x : x, z === undefined ? player.pos.z - 5 : z); if (m) m.alert = true; return !!m; },
+  swing: () => { swingBar(); return true; },
+  sightDone: () => sightDone,
+  setHp(n) { hp = n; updateHp(); return hp; },
+  noSpawn(on) { noSpawn = !!on; return noSpawn; },
+  clearMonsters: () => { clearMonsters(); return true; },
+  paused: () => paused,
+  step(sec, dt) {
+    const d = dt || 1 / 60;
+    let t = 0;
+    while (t < sec) {
+      camera.updateMatrixWorld();
+      update(d, d);
+      t += d;
+    }
+    return true;
+  },
+  render() { renderer.render(scene, camera); return true; },
+  shadows: () => renderer.shadowMap.enabled,
+  barPickup: () => ({ visible: barPick.visible, x: barPick.position.x, z: barPick.position.z }),
   playIntro, openChoice, playEnding,
   skipCine() {
     cine.active = false; cine.shot = 0; cine.t = 0;
