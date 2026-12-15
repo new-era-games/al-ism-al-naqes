@@ -5,7 +5,8 @@ try {
     if (!r.ok) throw new Error('lib ' + r.status);
     return r.text();
   })));
-  const blobUrl = URL.createObjectURL(new Blob([parts.join('')], { type: 'text/javascript' }));
+  const src = parts.map((t, i) => (i < parts.length - 1 ? t.replace(/[\r\n]+$/, '') : t)).join('');
+  const blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
   THREE = await import(blobUrl);
 } catch (e) {
   if (window.__bootFail) window.__bootFail('lib');
