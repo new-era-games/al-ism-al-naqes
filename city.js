@@ -1342,6 +1342,7 @@ function reactToNoise() {
 }
 
 function update(dt, dtT) {
+  if (cine.active) { updateCine(dtT); return; }
   let mx = joy.dx, mz = -joy.dy;
   if (keys['w'] || keys['arrowup']) mz += 1;
   if (keys['s'] || keys['arrowdown']) mz -= 1;
@@ -1463,7 +1464,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
   el.intro.classList.add('hide');
   el.hud.classList.remove('hidden');
   audio.init(); audio.resume();
-  toast('الشارع. البيوت اللي قدامك.', 3200);
+  playIntro();
 });
 el.mute.addEventListener('click', () => {
   audio.muted = !audio.muted;
@@ -1490,7 +1491,8 @@ window.__dbg = {
   readAll() { notes.forEach(n => { if (!n.data.read) readNote(n); }); el.noteScreen.classList.add('hide'); paused = false; },
   readOne(id) { const n = notes.find(x => x.data.id === id); if (n) { readNote(n); el.noteScreen.classList.add('hide'); paused = false; } },
   ghostAt(x, z) { showGhost(x, z, 0.9); },
-  ending() { triggerEnding(); },
+  playIntro, openChoice, playEnding,
+  flags: () => ({ hasKey, hasTape, hasRecord, fullName, wellDone }),
   openHouse(id) { const d = doors.find(d => d.house && d.house.id === id); if (d && !d.open) toggleDoor(d); },
   get target() { return target; },
   rayTest() {
